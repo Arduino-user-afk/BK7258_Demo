@@ -6,11 +6,11 @@
 #include "ws2812.h"
 
 #define BLINK_TIMER_ID       TIMER_ID4
-#define BLINK_INTERVAL_MS    500
+#define BLINK_INTERVAL_MS    1000
 
 /* 由定时器 ISR 翻转；实际 WS2812 数据帧在主任务中发送。 */
 static volatile bool s_led_on = true;
-static beken_semaphore_t s_timer_event_semaphore;
+static beken_semaphore_t s_timer_event_semaphore;//信号量
 
 static void blink_timer_isr(timer_id_t timer_id)
 {

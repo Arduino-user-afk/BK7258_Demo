@@ -6,7 +6,7 @@
 #include "ws2812.h"
 
 #define TAG "timer_ws2812"
-#define WS2812_BRIGHTNESS 32
+
 
 int main(void)
 {
@@ -17,7 +17,7 @@ int main(void)
     }
 
     /* 限制灯带亮度，避免 12 颗灯以满亮度同时点亮时电流过大。 */
-    ret = WS2812B_SetBrightness(WS2812_BRIGHTNESS);
+    ret = WS2812B_SetBrightness(32);
     if (ret != BK_OK) {
         BK_LOGE(TAG, "亮度设置失败，错误码=%d\r\n", ret);
         return -1;
@@ -42,7 +42,7 @@ int main(void)
         return -1;
     }
 
-    BK_LOGI(TAG, "定时器已启动：绿色灯带每 500 ms 切换亮灭\r\n");
+    BK_LOGI(TAG, "定时器已启动：绿色灯带每 1s 切换亮灭\r\n");
 
     while (1) {
         ret = Timer_handle_wait_and_update_led();
