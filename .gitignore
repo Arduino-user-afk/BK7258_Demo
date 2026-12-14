@@ -1,0 +1,19 @@
+# 编译产物
+build/
+
+# 工具链压缩包（超过 GitHub 单文件 100MB 限制）
+*.tar.bz2
+*.tar.gz
+*.zip
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+.DS_Store
+
+# demo 原来的独立仓库元数据（备份，不纳入本仓库）
+.demo-git-backup/
