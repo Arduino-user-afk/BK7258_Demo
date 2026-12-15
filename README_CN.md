@@ -23,6 +23,7 @@
 | `EXTI` | 三个按键的 GPIO 外部中断（内部上拉、下降沿触发） | GPIO17/16/14 |
 | `Timer` | 硬件定时器每 500ms 翻转状态，控制 WS2812 绿色亮/灭 | P18 |
 | `Servo_test1` | 舵机 PWM 测试，0~180° 每秒递增 10° 循环 | P25 |
+| `Servo_test2` | 4 路舵机库，默认软件 PWM（可切换硬件 PWM），接口兼容 Arduino Servo | P22~P25 |
 | `Uart1_test` | AP UART1 发送与硬件环回测试，CP UART0 查看日志 | UART1: GPIO0/1 |
 | `Wifi` | 2.4GHz Wi-Fi AT 测试 | — |
 | `Ws2812_flash` | 12 颗 WS2812 灯带驱动，串口命令控制灯效 | P18 / PWM0 |
