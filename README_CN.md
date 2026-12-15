@@ -18,13 +18,14 @@
 
 | 工程 | 说明 | 主要引脚 |
 | --- | --- | --- |
-| `hello` | 最小双核启动与串口日志示例，用于确认构建、启动、AP 入口正常 | — |
+| `Hello` | 最小双核启动与串口日志示例，用于确认构建、启动、AP 入口正常 | — |
 | `Button` | 轮询三个按键，通过 PWM 驱动 12 颗 WS2812B 显示对应纯色 | GPIO17/16/14，P18 |
 | `EXTI` | 三个按键的 GPIO 外部中断（内部上拉、下降沿触发） | GPIO17/16/14 |
 | `Timer` | 硬件定时器每 500ms 翻转状态，控制 WS2812 绿色亮/灭 | P18 |
-| `uart1_test` | AP UART1 发送与硬件环回测试，CP UART0 查看日志 | UART1: GPIO0/1 |
-| `wifi` | 2.4GHz Wi-Fi AT 测试 | — |
-| `ws2812_flash` | 12 颗 WS2812 灯带驱动，串口命令控制灯效 | P18 / PWM0 |
+| `Servo_test1` | 舵机 PWM 测试，0~180° 每秒递增 10° 循环 | P25 |
+| `Uart1_test` | AP UART1 发送与硬件环回测试，CP UART0 查看日志 | UART1: GPIO0/1 |
+| `Wifi` | 2.4GHz Wi-Fi AT 测试 | — |
+| `Ws2812_flash` | 12 颗 WS2812 灯带驱动，串口命令控制灯效 | P18 / PWM0 |
 | `I2C_0.96_OLED` | 0.96 寸 I2C OLED 显示（移植 STM32 显示库） | I2C1: SCL=P0, SDA=P1 |
 | `U8g2_menu` | U8g2 驱动 128×64 SSD1306，多级菜单 + 按键操作 | I2C1，GPIO17/16 |
 
@@ -125,7 +126,7 @@ project(app)
 ## 5. 工程目录结构
 
 ```
-demo/ws2812_flash/
+demo/Ws2812_flash/
 ├── CMakeLists.txt          工程顶层 CMake，声明 EXTRA_COMPONENTS_DIRS
 ├── Makefile                构建入口，定义 SDK_DIR
 ├── pj_config.mk            工程级构建变量（默认空）
@@ -169,13 +170,13 @@ demo/ws2812_flash/
 
 ```bash
 # 只看两层结构，忽略 build
-tree -L 2 -I build demo/ws2812_flash
+tree -L 2 -I build demo/Ws2812_flash
 
 # 不装 tree 时
-find demo/ws2812_flash -maxdepth 2 -not -path '*/build*' | sort
+find demo/Ws2812_flash -maxdepth 2 -not -path '*/build*' | sort
 
 # 看某个工程实际参与编译的源文件
-cat demo/ws2812_flash/ap/CMakeLists.txt
+cat demo/Ws2812_flash/ap/CMakeLists.txt
 ```
 
 ### 5.3 新增源文件
@@ -201,7 +202,7 @@ armino_component_register(
 ### 6.1 编译命令
 
 ```bash
-cd ~/shizhanpai_bk7258/bk_avdk_smp/demo/ws2812_flash
+cd ~/shizhanpai_bk7258/bk_avdk_smp/demo/Ws2812_flash
 make bk7258 -j8
 ```
 
