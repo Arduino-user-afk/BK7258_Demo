@@ -18,13 +18,14 @@ The two branches have independent histories and do not affect each other.
 
 | Project | Description | Main pins |
 | --- | --- | --- |
-| `hello` | Minimal dual-core boot and UART log example, verifies build, boot and AP entry | — |
+| `Hello` | Minimal dual-core boot and UART log example, verifies build, boot and AP entry | — |
 | `Button` | Polls three buttons and drives 12 WS2812B LEDs with solid colors via PWM | GPIO17/16/14, P18 |
 | `EXTI` | GPIO external interrupts for three buttons (pull-up, falling edge) | GPIO17/16/14 |
 | `Timer` | Hardware timer toggles the WS2812 strip (green on/off) every 500 ms | P18 |
-| `uart1_test` | AP UART1 transmit and hardware loopback; logs on CP UART0 | UART1: GPIO0/1 |
-| `wifi` | 2.4 GHz Wi-Fi AT test | — |
-| `ws2812_flash` | 12-LED WS2812 strip driver with CLI-controlled effects | P18 / PWM0 |
+| `Servo_test1` | PWM servo test: sweeps 0-180° by 10° per second | P25 |
+| `Uart1_test` | AP UART1 transmit and hardware loopback; logs on CP UART0 | UART1: GPIO0/1 |
+| `Wifi` | 2.4 GHz Wi-Fi AT test | — |
+| `Ws2812_flash` | 12-LED WS2812 strip driver with CLI-controlled effects | P18 / PWM0 |
 | `I2C_0.96_OLED` | 0.96" I2C OLED display (STM32 display library port) | I2C1: SCL=P0, SDA=P1 |
 | `U8g2_menu` | U8g2 driven 128×64 SSD1306 with a multi-level menu and buttons | I2C1, GPIO17/16 |
 
@@ -125,7 +126,7 @@ project(app)
 ## 5. Project layout
 
 ```
-demo/ws2812_flash/
+demo/Ws2812_flash/
 ├── CMakeLists.txt          Top-level CMake, declares EXTRA_COMPONENTS_DIRS
 ├── Makefile                Build entry, defines SDK_DIR
 ├── pj_config.mk            Project-level build variables (empty by default)
@@ -169,13 +170,13 @@ demo/ws2812_flash/
 
 ```bash
 # Two levels, skipping build/
-tree -L 2 -I build demo/ws2812_flash
+tree -L 2 -I build demo/Ws2812_flash
 
 # Without tree
-find demo/ws2812_flash -maxdepth 2 -not -path '*/build*' | sort
+find demo/Ws2812_flash -maxdepth 2 -not -path '*/build*' | sort
 
 # Sources actually compiled into a project
-cat demo/ws2812_flash/ap/CMakeLists.txt
+cat demo/Ws2812_flash/ap/CMakeLists.txt
 ```
 
 ### 5.3 Adding source files
@@ -201,7 +202,7 @@ armino_component_register(
 ### 6.1 Command
 
 ```bash
-cd ~/shizhanpai_bk7258/bk_avdk_smp/demo/ws2812_flash
+cd ~/shizhanpai_bk7258/bk_avdk_smp/demo/Ws2812_flash
 make bk7258 -j8
 ```
 

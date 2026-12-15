@@ -6,7 +6,6 @@
 #include "menu_draw.h"
 
 #define TAG "u8g2_menu"
-#define KEY_SCAN_INTERVAL_MS 10
 
 int main(void)
 {
@@ -36,6 +35,6 @@ int main(void)
                 BK_LOGE(TAG, "Menu update failed: %d\r\n", ret);
             }
         }
-        rtos_delay_milliseconds(KEY_SCAN_INTERVAL_MS);
+        rtos_delay_milliseconds(10); /* 每 10 ms 扫描一次按键，降低 CPU 空转。 */
     }
 }
