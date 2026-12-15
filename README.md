@@ -23,6 +23,7 @@ The two branches have independent histories and do not affect each other.
 | `EXTI` | GPIO external interrupts for three buttons (pull-up, falling edge) | GPIO17/16/14 |
 | `Timer` | Hardware timer toggles the WS2812 strip (green on/off) every 500 ms | P18 |
 | `Servo_test1` | PWM servo test: sweeps 0-180° by 10° per second | P25 |
+| `Servo_test2` | 4-channel servo library, software PWM by default (hardware PWM optional) | P22~P25 |
 | `Uart1_test` | AP UART1 transmit and hardware loopback; logs on CP UART0 | UART1: GPIO0/1 |
 | `Wifi` | 2.4 GHz Wi-Fi AT test | — |
 | `Ws2812_flash` | 12-LED WS2812 strip driver with CLI-controlled effects | P18 / PWM0 |
