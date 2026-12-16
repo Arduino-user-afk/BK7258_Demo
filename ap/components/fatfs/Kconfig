@@ -13,6 +13,14 @@ menu "FATFS"
 			The SDCARD/SD-NAND memory device is mounted with FATFS.
 			The application can read/writes data to SDCARD/SD-NAND by FATFS file system API, or the upper layer of VFS posix API.
 
+	config FATFS_SDCARD_SPI
+		bool "Support FATFS with SDCARD in SPI mode"
+		depends on FATFS_SDCARD
+		default n
+		help
+			Use the SPI mode SD card driver (sd_init/sd_read_blocks/sd_write_blocks)
+			provided by the application instead of the SDIO host driver.
+
 	config FATFS_SPI_0_FLASH
 		bool "Support FATFS with SPI-0 FLASH"
 		depends on SPI_MST_FLASH

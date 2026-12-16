@@ -36,6 +36,16 @@
 #include <driver/qspi_flash.h>
 #endif
 
+#if CONFIG_FATFS_SDCARD_SPI
+/* SPI 模式 SD 卡块设备接口，由应用工程中的 sd_card_spi.c 提供实现 */
+extern bk_err_t sd_init(void);
+extern bk_err_t sd_deinit(void);
+extern bk_err_t sd_read_blocks(uint8_t *buff, uint32_t block_addr, uint32_t block_count);
+extern bk_err_t sd_write_blocks(const uint8_t *buff, uint32_t block_addr, uint32_t block_count);
+extern bk_err_t sd_sync(void);
+extern uint32_t sd_get_size(void);
+#endif
+
 
 #if CONFIG_SDCARD_POWER_GPIO_CTRL
 #include <driver/gpio.h>
@@ -191,7 +201,11 @@ DSTATUS disk_initialize (
 
 	case DEV_SD :
 	{
-#if (CONFIG_SDCARD)
+#if (CONFIG_FATFS_SDCARD_SPI)
+		int result = sd_init();
+		if(result == BK_OK)
+			stat = 0;
+#elif (CONFIG_SDCARD)
 		int result = BK_OK;
 		sdcard_ldo_power_enable(1);
 		result = bk_sd_card_init();
@@ -293,7 +307,11 @@ DRESULT disk_read (
 
 	case DEV_SD :
 	{
-#if (CONFIG_SDCARD)
+#if (CONFIG_FATFS_SDCARD_SPI)
+		result = sd_read_blocks((uint8_t *)buff, sector, count);
+		if(result == BK_OK)
+			res = RES_OK;
+#elif (CONFIG_SDCARD)
 		sdcard_operation_timing_reload();
 
 		result = bk_sd_card_read_blocks((uint8_t *)buff, sector, count);
@@ -421,7 +439,10 @@ DRESULT disk_write (
 
 	case DEV_SD :
 	{
-#if (CONFIG_SDCARD)
+#if (CONFIG_FATFS_SDCARD_SPI)
+		if (sd_write_blocks(buff, sector, count) == BK_OK)
+			res = RES_OK;
+#elif (CONFIG_SDCARD)
 		int result;
 		sdcard_operation_timing_reload();
 
@@ -546,7 +567,31 @@ DRESULT disk_ioctl (
 	DRESULT res = FR_OK;
 	switch (pdrv) {
 	case DEV_SD :
-#if (CONFIG_SDCARD)
+#if (CONFIG_FATFS_SDCARD_SPI)
+		// SPI 模式 SD 卡的控制命令
+		switch(cmd)
+		{
+		case CTRL_SYNC:
+			res = (sd_sync() == BK_OK) ? RES_OK : RES_ERROR;
+			break;
+		case GET_SECTOR_SIZE:
+			*(WORD *)buff = 512;
+			res = RES_OK;
+			break;
+		case GET_BLOCK_SIZE:
+			*(WORD *)buff = 8;
+			res = RES_OK;
+			break;
+		case GET_SECTOR_COUNT:
+			*(DWORD *)buff = sd_get_size();
+			res = RES_OK;
+			FATFS_LOGI("sdcard spi sector cnt=%d\r\n", *(DWORD *)buff);
+			break;
+		default:
+			res = RES_PARERR;
+			break;
+		}
+#elif (CONFIG_SDCARD)
 		sdcard_operation_timing_reload();
 		// Process of the command for the MMC/SD card
 		switch(cmd)
@@ -698,7 +743,10 @@ DSTATUS disk_uninitialize ( BYTE pdrv/* Physical drive nmuber to identify the dr
 		return stat;
 
 	case DEV_SD :
-#if (CONFIG_SDCARD)
+#if (CONFIG_FATFS_SDCARD_SPI)
+	result = sd_deinit();
+	stat = RES_OK;
+#elif (CONFIG_SDCARD)
 	result = bk_sd_card_deinit();
 #if CONFIG_SDCARD_POWER_GPIO_CTRL_AUTO_POWERDOWN_WHEN_IDLE
 	if(!result)
