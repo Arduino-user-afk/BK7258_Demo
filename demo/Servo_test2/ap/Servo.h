@@ -1,11 +1,8 @@
 /*
- * 舵机驱动（GPIO 软件 PWM）。
- *
- * 硬件依赖：普通 GPIO 即可，默认引脚见 usr_gpio_cfg.h 的 SERVO_PWMx_PIN。
- * 为什么不用硬件 PWM：BK7258 每两路 PWM 共用一个比较寄存器，
- * 同一对引脚只能输出相同占空比，四路舵机无法独立控制。
- * 时序：一个硬件定时器按边沿调度，周期 20ms（50Hz），每路脉宽独立。
- * 脉宽：500~2500us 对应 0~180 度，1 度约 11.1us。
+ * 舵机驱动接口，支持 GPIO 软件 PWM 和片上硬件 PWM。
+ * 默认引脚见 usr_gpio_cfg.h 的 SERVO_PWMx_PIN。
+ * 软件模式使用硬件定时器按边沿调度，周期 20ms（50Hz）。
+ * 默认脉宽 500~2500us 对应 0~180 度。
  */
 #ifndef SERVO_H
 #define SERVO_H
@@ -39,8 +36,8 @@ typedef struct {
 
 // 输出模式：软件定时器或片上 PWM
 typedef enum {
-    SERVO_SW = 0,   // GPIO + 硬件定时器软件 PWM，各通道完全独立（默认）
-    SERVO_HW = 1,   // 片上 PWM，注意相邻两通道共用比较寄存器
+    SERVO_SW = 0,   // GPIO + 定时器软件 PWM，各通道完全独立（默认）
+    SERVO_HW = 1,   // 片上 PWM，脉冲稳定且占用 CPU 最少
 } servo_mode_t;
 
 /*

@@ -2,8 +2,8 @@
  * 舵机驱动实现，支持两种输出模式，接口完全一致。
  *
  * SERVO_SW（默认）：GPIO + 硬件定时器生成软件 PWM。
- *   每个 20ms 周期开头把各路拉高，到点后拉低；中断按“下一条边沿”调度，
- *   一个周期只有 5~6 次中断。各通道脉宽完全独立。
+ *   每个 20ms 周期开头把各路拉高，到点后拉低；中断按下一条边沿调度，
+ *   各通道脉宽完全独立。
  *
  * SERVO_HW：片上 PWM 外设。
  *   只用寄存器和中断资源，但 BK7258 每 6 路 PWM 被分成 3 对，
@@ -15,6 +15,7 @@
 
 #include <driver/pwm.h>
 #include <driver/timer.h>
+#include <timer_ll.h>
 #include <driver/gpio.h>
 #include <gpio_driver.h>
 #include <gpio_ll.h>
@@ -23,8 +24,9 @@
 // 引脚分配集中在本工程的配置里，驱动和 SDK 共用同一份定义
 #include "usr_gpio_cfg.h"
 
-// TIMER_ID0 被 SDK 作为 us 定时器保留，软件模式用 TIMER_ID5
-#define SERVO_TIMER_ID  TIMER_ID5
+// AP 的掩码 0x38 允许 TIMER3~5。禁止在不支持所选通道的配置下编译。
+#define SERVO_TIMER_ID  TIMER_ID3
+_Static_assert(CONFIG_TIMER_SUPPORT_ID_BITS & (1U << SERVO_TIMER_ID), "Servo timer unavailable on AP");
 #define SERVO_CYCLE_US  20000   // 20ms 周期，即 50Hz
 #define SERVO_PSC       25      // 硬件 PWM：26MHz / (25+1) = 1MHz，1 计数 = 1us
 
@@ -41,12 +43,13 @@ static const servo_pin_map_t s_pin_map[SERVO_MAX_CHANNELS] = {
     {SERVO_PWM9_PIN, 9},  {SERVO_PWM10_PIN, 10}, {SERVO_PWM11_PIN, 11},
 };
 
+static timer_hw_t *const s_timer = (timer_hw_t *)TIMER_LL_REG_BASE(0);
 static gpio_hw_t *s_gpio = (gpio_hw_t *)GPIO_LL_REG_BASE;
 
 // 当前输出模式，默认软件 PWM
 static servo_mode_t s_mode = SERVO_SW;
 
-// 软件模式：每路占用的引脚，未连接时为 GPIO_NUM
+// 软件模式下仅在脉宽非零时访问对应引脚
 static gpio_id_t s_pin[SERVO_MAX_CHANNELS];
 // 软件模式：目标脉宽，单位 us，在周期开始时装载
 static volatile uint32_t s_pulse[SERVO_MAX_CHANNELS];
@@ -87,87 +90,82 @@ static bool servo_any_active(void)
 
 /* ---------- 软件 PWM 模式 ---------- */
 
-static void servo_schedule(void);
-
 /*
- * 定时器中断：推进时间，把到点的通道拉低，周期结束时重新装载并拉高。
- * 只做寄存器写，不能在这里调用任何可能阻塞的接口。
+ * AP 申请定时器时钟会等待 CP 邮箱应答，不能在中断里重复启动驱动。
+ * 先停本通道，让计数器在处理边沿期间归零，再写下一段的相对计数。
  */
 static void servo_isr(timer_id_t id)
 {
-    (void)id;
-
-    uint32_t delta = s_delta;
-    s_elapsed += delta;
-
-    for (uint32_t i = 0; i < SERVO_MAX_CHANNELS; i++) {
-        if (s_left[i] == 0) {
-            continue;
-        }
-        if (s_left[i] <= delta) {
-            s_left[i] = 0;
-            gpio_ll_set_output_value(s_gpio, s_pin[i], 0);
-        } else {
-            s_left[i] -= delta;
-        }
+    uint32_t flags = rtos_enter_critical();
+    if (!s_started) {
+        rtos_exit_critical(flags);
+        return;
     }
 
-    // 一个 20ms 周期走完，按最新脉宽重新开始，保证每路都是独立的占空比
+    timer_ll_disable(s_timer, id);
+    s_elapsed += s_delta;
+
     if (s_elapsed >= SERVO_CYCLE_US) {
         s_elapsed = 0;
         for (uint32_t i = 0; i < SERVO_MAX_CHANNELS; i++) {
-            uint32_t pulse = s_pulse[i];
-
-            if (s_pin[i] == GPIO_NUM || pulse == 0) {
-                s_left[i] = 0;
+            s_left[i] = s_pulse[i];
+            if (s_left[i] != 0) {
+                gpio_ll_set_output_value(s_gpio, s_pin[i], 1);
+            }
+        }
+    } else {
+        for (uint32_t i = 0; i < SERVO_MAX_CHANNELS; i++) {
+            if (s_left[i] == 0) {
                 continue;
             }
-            s_left[i] = pulse;
-            gpio_ll_set_output_value(s_gpio, s_pin[i], 1);
+            if (s_left[i] <= s_delta) {
+                s_left[i] = 0;
+                gpio_ll_set_output_value(s_gpio, s_pin[i], 0);
+            } else {
+                s_left[i] -= s_delta;
+            }
         }
     }
 
-    servo_schedule();
-}
-
-/*
- * 安排下一次中断：取“最近一条还没拉低的边沿”，
- * 没有活动通道时就等到本周期结束。
- */
-static void servo_schedule(void)
-{
     uint32_t next = SERVO_CYCLE_US - s_elapsed;
-
     for (uint32_t i = 0; i < SERVO_MAX_CHANNELS; i++) {
         if (s_left[i] != 0 && s_left[i] < next) {
             next = s_left[i];
         }
     }
-    if (next == 0) {
-        next = 1;   // 间隔不能为 0，否则定时器不会产生中断
-    }
-
     s_delta = next;
-    bk_timer_delay_with_callback(SERVO_TIMER_ID, next, servo_isr);
+    timer_ll_set_end_count(s_timer, id, next * (TIMER_CLOCK_FREQ_26M / 1000));
+    timer_ll_enable(s_timer, id);
+    rtos_exit_critical(flags);
 }
 
-// 启动软件 PWM 引擎，从周期起点开始，第一次中断即装载所有通道
 static bk_err_t servo_engine_start(void)
 {
-    bk_err_t ret = bk_gpio_driver_init();
+    bk_err_t ret = bk_timer_driver_init();
+    if (ret != BK_OK) {
+        return ret;
+    }
+    if (bk_timer_get_enable_status() & (1U << SERVO_TIMER_ID)) {
+        return BK_ERR_TIMER_IS_RUNNING;
+    }
+
+    s_elapsed = 0;
+    s_delta = SERVO_CYCLE_US;
+    ret = bk_timer_start(SERVO_TIMER_ID, SERVO_CYCLE_US / 1000, servo_isr);
     if (ret != BK_OK) {
         return ret;
     }
 
-    ret = bk_timer_driver_init();
-    if (ret != BK_OK) {
-        return ret;
+    // SDK 的启动函数可能只记录内部错误，核对使能位和 26MHz 时钟换算结果。
+    if (!(bk_timer_get_enable_status() & (1U << SERVO_TIMER_ID)) ||
+        bk_timer_get_period(SERVO_TIMER_ID) != SERVO_CYCLE_US / 1000 * TIMER_CLOCK_FREQ_26M) {
+        bk_timer_stop(SERVO_TIMER_ID);
+        bk_timer_cancel(SERVO_TIMER_ID);
+        return BK_FAIL;
     }
-
-    s_elapsed = SERVO_CYCLE_US;   // 让第一次中断立刻进入“新周期”
-    s_delta = 1;
+    uint32_t flags = rtos_enter_critical();
     s_started = true;
-    bk_timer_delay_with_callback(SERVO_TIMER_ID, 1, servo_isr);
+    rtos_exit_critical(flags);
     return BK_OK;
 }
 
@@ -179,23 +177,21 @@ static bk_err_t servo_pin_init(gpio_id_t pin)
         .pull_mode = GPIO_PULL_DISABLE,
         .func_mode = GPIO_SECOND_FUNC_DISABLE,
     };
-    bk_err_t ret;
-
-    gpio_ll_set_output_value(s_gpio, pin, 0);
-    gpio_ll_second_function_enable(s_gpio, pin, 0);
-
-    ret = gpio_dev_unmap(pin);
+    bk_err_t ret = gpio_dev_unmap(pin);
     if (ret != BK_OK) {
         return ret;
     }
 
+    gpio_ll_set_output_value(s_gpio, pin, 0);
     ret = bk_gpio_set_config(pin, &cfg);
     if (ret != BK_OK) {
         return ret;
     }
-
-    gpio_ll_set_output_value(s_gpio, pin, 0);
-    return bk_gpio_enable_output(pin);
+    if (!gpio_ll_check_output_enable(s_gpio, pin) || gpio_ll_check_func_mode_enable(s_gpio, pin)) {
+        bk_gpio_disable_output(pin);
+        return BK_FAIL;
+    }
+    return BK_OK;
 }
 
 /* ---------- 硬件 PWM 模式 ---------- */
@@ -312,16 +308,7 @@ bk_err_t servo_attach_range(servo_t *servo, gpio_id_t pin, uint16_t min_us, uint
     if (servo->active && servo->channel == channel) {
         servo->min_us = min_us;
         servo->max_us = max_us;
-        if (servo->pulse_us < min_us) {
-            servo->pulse_us = min_us;
-        } else if (servo->pulse_us > max_us) {
-            servo->pulse_us = max_us;
-        }
-        if (s_mode == SERVO_HW) {
-            return servo_hw_write(servo);
-        }
-        s_pulse[channel] = servo->pulse_us;
-        return BK_OK;
+        return servo_write_microseconds(servo, servo->pulse_us);
     }
 
     // 换引脚：先释放旧通道，失败就不继续，避免两路同时输出
@@ -348,20 +335,25 @@ bk_err_t servo_attach_range(servo_t *servo, gpio_id_t pin, uint16_t min_us, uint
             return ret;
         }
     } else {
+        ret = bk_gpio_driver_init();
+        if (ret == BK_OK) {
+            ret = servo_pin_init(pin);
+        }
+        if (ret != BK_OK) {
+            return ret;
+        }
         if (!s_started) {
             ret = servo_engine_start();
             if (ret != BK_OK) {
+                bk_gpio_disable_output(pin);
                 return ret;
             }
         }
 
-        ret = servo_pin_init(pin);
-        if (ret != BK_OK) {
-            return ret;
-        }
-
+        uint32_t flags = rtos_enter_critical();
         s_pin[channel] = pin;
         s_pulse[channel] = servo->pulse_us;
+        rtos_exit_critical(flags);
     }
 
     servo->pin = pin;
@@ -395,17 +387,30 @@ bk_err_t servo_detach(servo_t *servo)
             return ret;
         }
     } else {
-        // 先停掉脉宽，再改电平，避免中断里又把引脚拉高
+        // AP 双核下与中断互斥，避免解绑后再次拉高或访问无效引脚。
+        uint32_t flags = rtos_enter_critical();
         s_pulse[channel] = 0;
         s_left[channel] = 0;
         gpio_ll_set_output_value(s_gpio, s_pin[channel], 0);
         s_pin[channel] = GPIO_NUM;
+        rtos_exit_critical(flags);
     }
 
     s_owner[channel] = NULL;
     servo->active = false;
     servo->channel = UINT8_MAX;
     servo->pin = GPIO_NUM;
+
+    if (s_mode == SERVO_SW && !servo_any_active()) {
+        uint32_t flags = rtos_enter_critical();
+        bk_err_t ret = bk_timer_stop(SERVO_TIMER_ID);
+        if (ret == BK_OK) {
+            s_started = false;
+            ret = bk_timer_cancel(SERVO_TIMER_ID);
+        }
+        rtos_exit_critical(flags);
+        return ret;
+    }
     return BK_OK;
 }
 
@@ -463,7 +468,9 @@ bk_err_t servo_write_microseconds(servo_t *servo, int pulse_us)
         return servo_hw_write(servo);
     }
 
+    uint32_t flags = rtos_enter_critical();
     s_pulse[servo->channel] = servo->pulse_us;
+    rtos_exit_critical(flags);
     return BK_OK;
 }
 
