@@ -27,6 +27,7 @@
 | `Servo_test1` | 舵机 PWM 测试，0~180° 每秒递增 10° 循环 | P25 |
 | `Servo_test2` | 4 路舵机库，默认软件 PWM（可切换硬件 PWM），接口兼容 Arduino Servo | P22~P25 |
 | `SDcard_SPI` | SPI 模式 TF 卡读写：FatFs + VFS，演示创建、写入、追加、读取、删除和列目录 | SPI1: GPIO2/3/4/5，CD=GPIO15 |
+| `Max98357_SD_MusicPlayer` | MAX98357 I2S 功放 + TF 卡多格式音乐播放器，三按键控制 | I2S: P6/P7/P9；SPI1: P2/3/4/5，CD=P15；KEY: P17/16/14 |
 | `Uart1_test` | AP UART1 发送与硬件环回测试，CP UART0 查看日志 | UART1: GPIO0/1 |
 | `Wifi` | 2.4GHz Wi-Fi AT 测试 | — |
 | `Ws2812_flash` | 12 颗 WS2812 灯带驱动，串口命令控制灯效 | P18 / PWM0 |
@@ -66,6 +67,126 @@ python3 --version
 ```
 
 > 工具链压缩包体积超过 GitHub 单文件 100MB 上限，仓库未收录，需自行下载安装。
+
+### 3.3 Windows 下使用 WSL2 + VS Code 搭建编译环境
+
+BK7258 SDK 依赖 Linux 工具链，Windows 上推荐用 WSL2（Ubuntu 22.04）编译，Windows 侧负责烧录和串口查看。
+
+#### 3.3.1 安装 WSL2 和 Ubuntu
+
+要求 Windows 10 2004 及以上或 Windows 11，并在 BIOS 中开启 CPU 虚拟化（Intel VT-x / AMD-V）。
+
+以管理员身份打开 PowerShell：
+
+```powershell
+# 一条命令安装 WSL2 和默认 Ubuntu，首次安装后按提示重启
+wsl --install
+```
+
+也可以手动启用相关功能：
+
+```powershell
+dism.exe /online /enable-feature /featurename:Microsoft-Windows-Subsystem-Linux /all /norestart
+dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart
+```
+
+重启电脑后继续：
+
+```powershell
+wsl --update
+wsl --set-default-version 2
+wsl --install -d Ubuntu-22.04
+```
+
+从开始菜单启动 Ubuntu，按提示设置 Linux 用户名和密码。安装完成后检查版本：
+
+```powershell
+wsl -l -v
+```
+
+确认 Ubuntu 的 `VERSION` 为 `2`；如果不是，执行：
+
+```powershell
+wsl --set-version Ubuntu-22.04 2
+```
+
+#### 3.3.2 在 WSL 中安装依赖并编译
+
+打开 Ubuntu 终端，先安装基础依赖并配置 Git：
+
+```bash
+sudo apt update
+sudo apt install -y git make cmake python3 python3-pip python3-venv unzip wget
+git config --global user.name "your name"
+git config --global user.email "you@example.com"
+```
+
+建议把源码放在 WSL 家目录，不要放在 `/mnt/c` 下，速度和权限更稳定：
+
+```bash
+mkdir -p ~/shizhanpai_bk7258
+cd ~/shizhanpai_bk7258
+git clone -b full-sdk https://github.com/Arduino-user-afk/BK7258_Demo.git bk_avdk_smp
+```
+
+进入 SDK 根目录运行官方环境安装脚本（自动安装 arm-none-eabi-gcc、工具链依赖等）：
+
+```bash
+cd ~/shizhanpai_bk7258/bk_avdk_smp
+sudo bash tools/env_tools/setup/armino_env_setup.sh
+```
+
+按脚本提示操作：
+
+- 语言选择中文或英文均可；
+- SOC 型号必须输入 `BK7258`；
+- Python pip 国内源切换按需选择 `N` 或 `Y`；
+- 安装完成后重新打开终端，或执行 `source ~/.bashrc`。
+
+验证工具链：
+
+```bash
+arm-none-eabi-gcc -v   # 应显示 10.3.x
+python3 --version
+```
+
+编译本工程：
+
+```bash
+cd ~/shizhanpai_bk7258/bk_avdk_smp/demo/Max98357_SD_MusicPlayer
+make bk7258 -j8
+```
+
+产物位于：
+
+```text
+build/bk7258/Max98357_SD_MusicPlayer/package/all_final_qspi_dl.bin
+```
+
+#### 3.3.3 使用 VS Code 连接 WSL
+
+1. 在 Windows 上安装 VS Code。
+2. 在扩展市场安装 **WSL** 扩展（`ms-vscode-remote.remote-wsl`），按需安装 **C/C++** 扩展。
+3. 打开 Ubuntu 终端，进入 SDK 根目录并启动 VS Code：
+
+```bash
+cd ~/shizhanpai_bk7258/bk_avdk_smp
+code .
+```
+
+4. 如果提示找不到 `code` 命令，也可以在 VS Code 左下角点击 `><`（Open a Remote Window）-> 选择 **Connect to WSL**，再打开 `/home/<用户名>/shizhanpai_bk7258/bk_avdk_smp`。
+5. 连接成功后 VS Code 左下角应显示 `WSL: Ubuntu-22.04`。按 ``Ctrl + ` `` 打开集成终端，此时已经是 WSL 的 bash，直接执行 `make bk7258 -j8` 编译即可。
+6. 建议把源码放在 WSL 文件系统内，不要直接打开 `C:\...` 下的目录，避免编译和文件监听变慢；可在 WSL 中执行 `git config --global core.autocrlf input` 避免 Windows 换行符问题。
+
+#### 3.3.4 烧录与串口查看
+
+WSL 内生成的固件可以在 Windows 烧录工具 BKFIL 中通过 UNC 路径访问：
+
+```text
+\\wsl$\Ubuntu\home\<用户名>\shizhanpai_bk7258\bk_avdk_smp\demo\Max98357_SD_MusicPlayer\build\bk7258\Max98357_SD_MusicPlayer\package\all_final_qspi_dl.bin
+```
+
+也可以把 `all_final_qspi_dl.bin` 复制到 Windows 目录后再选择。USB 烧录和 CP UART0 串口日志查看都在 Windows 侧进行，不需要把 USB 设备透传到 WSL。
 
 ## 4. 新建一个工程
 
@@ -207,7 +328,7 @@ armino_component_register(
 
 ```bash
 cd ~/shizhanpai_bk7258/bk_avdk_smp/demo/Ws2812_flash
-make bk7258 -j8
+make bk7258 
 ```
 
 - `bk7258` 是 **SOC 目标**（`TARGET := $(MAKECMDGOALS)`），必须作为 make 目标传入；

@@ -27,6 +27,7 @@ The two branches have independent histories and do not affect each other.
 | `Servo_test1` | PWM servo test: sweeps 0-180° by 10° per second | P25 |
 | `Servo_test2` | 4-channel servo library, software PWM by default (hardware PWM optional) | P22~P25 |
 | `SDcard_SPI` | TF card over SPI with FatFs + VFS: create, write, append, read, delete and list demo | SPI1: GPIO2/3/4/5, CD=GPIO15 |
+| `Max98357_SD_MusicPlayer` | MAX98357 I2S amp + TF-card multi-format music player with three-button control | I2S: P6/P7/P9; SPI1: P2/3/4/5, CD=P15; KEY: P17/16/14 |
 | `Uart1_test` | AP UART1 transmit and hardware loopback; logs on CP UART0 | UART1: GPIO0/1 |
 | `Wifi` | 2.4 GHz Wi-Fi AT test | — |
 | `Ws2812_flash` | 12-LED WS2812 strip driver with CLI-controlled effects | P18 / PWM0 |
@@ -66,6 +67,126 @@ python3 --version
 ```
 
 > The toolchain archive exceeds GitHub's 100 MB per-file limit and is not included in this repository.
+
+### 3.3 Windows build environment: WSL2 + VS Code
+
+The BK7258 SDK relies on a Linux toolchain. On Windows, the recommended setup is to build inside WSL2 (Ubuntu 22.04) and use Windows only for flashing and serial logs.
+
+#### 3.3.1 Install WSL2 and Ubuntu
+
+Requires Windows 10 2004+ or Windows 11, with CPU virtualization enabled in BIOS (Intel VT-x / AMD-V).
+
+Open PowerShell as Administrator:
+
+```powershell
+# Install WSL2 and the default Ubuntu; reboot if prompted
+wsl --install
+```
+
+Or enable the features manually:
+
+```powershell
+dism.exe /online /enable-feature /featurename:Microsoft-Windows-Subsystem-Linux /all /norestart
+dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart
+```
+
+After rebooting:
+
+```powershell
+wsl --update
+wsl --set-default-version 2
+wsl --install -d Ubuntu-22.04
+```
+
+Launch Ubuntu from the Start menu and set the Linux username and password. Check the version:
+
+```powershell
+wsl -l -v
+```
+
+Make sure Ubuntu shows `VERSION` as `2`; otherwise run:
+
+```powershell
+wsl --set-version Ubuntu-22.04 2
+```
+
+#### 3.3.2 Install dependencies and build inside WSL
+
+Open the Ubuntu terminal and install the base packages and configure Git:
+
+```bash
+sudo apt update
+sudo apt install -y git make cmake python3 python3-pip python3-venv unzip wget
+git config --global user.name "your name"
+git config --global user.email "you@example.com"
+```
+
+Keep the source tree in the WSL home directory instead of `/mnt/c` for better performance and permissions:
+
+```bash
+mkdir -p ~/shizhanpai_bk7258
+cd ~/shizhanpai_bk7258
+git clone -b full-sdk https://github.com/Arduino-user-afk/BK7258_Demo.git bk_avdk_smp
+```
+
+Run the official environment setup script from the SDK root (installs arm-none-eabi-gcc and tool dependencies):
+
+```bash
+cd ~/shizhanpai_bk7258/bk_avdk_smp
+sudo bash tools/env_tools/setup/armino_env_setup.sh
+```
+
+Follow the prompts:
+
+- Choose Chinese or English language;
+- Enter `BK7258` as the SOC model;
+- Choose `N` or `Y` for the pip mirror switch as needed;
+- Reopen the terminal after installation, or run `source ~/.bashrc`.
+
+Verify the toolchain:
+
+```bash
+arm-none-eabi-gcc -v   # should print 10.3.x
+python3 --version
+```
+
+Build this project:
+
+```bash
+cd ~/shizhanpai_bk7258/bk_avdk_smp/demo/Max98357_SD_MusicPlayer
+make bk7258 -j8
+```
+
+Output:
+
+```text
+build/bk7258/Max98357_SD_MusicPlayer/package/all_final_qspi_dl.bin
+```
+
+#### 3.3.3 Connect VS Code to WSL
+
+1. Install VS Code on Windows.
+2. Install the **WSL** extension (`ms-vscode-remote.remote-wsl`) from the marketplace, and optionally the **C/C++** extension.
+3. In the Ubuntu terminal, enter the SDK root and launch VS Code:
+
+```bash
+cd ~/shizhanpai_bk7258/bk_avdk_smp
+code .
+```
+
+4. If the `code` command is not found, click `><` (Open a Remote Window) at the bottom-left of VS Code -> **Connect to WSL**, then open `/home/<user>/shizhanpai_bk7258/bk_avdk_smp`.
+5. The bottom-left corner should show `WSL: Ubuntu-22.04`. Press ``Ctrl + ` `` to open the integrated terminal (already a WSL bash) and run `make bk7258 -j8`.
+6. Keep sources inside the WSL filesystem rather than opening directories under `C:\...` to avoid slow builds and file watching; run `git config --global core.autocrlf input` in WSL to avoid CRLF issues.
+
+#### 3.3.4 Flashing and serial logs
+
+The firmware generated inside WSL can be selected directly in the BKFIL flash tool on Windows through the UNC path:
+
+```text
+\\wsl$\Ubuntu\home\<user>\shizhanpai_bk7258\bk_avdk_smp\demo\Max98357_SD_MusicPlayer\build\bk7258\Max98357_SD_MusicPlayer\package\all_final_qspi_dl.bin
+```
+
+Alternatively copy `all_final_qspi_dl.bin` to a Windows folder first. USB flashing and CP UART0 serial logs are done on the Windows side; no USB passthrough into WSL is required.
 
 ## 4. Creating a new project
 
