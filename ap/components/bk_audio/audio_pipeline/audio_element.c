@@ -1337,7 +1337,8 @@ bk_err_t audio_element_terminate(audio_element_handle_t el)
 {
     if (!el->task_run)
     {
-        BK_LOGW(TAG, "[%s] Element has not create when AUDIO_ELEMENT_TERMINATE \n", el->tag);
+        // 重复 terminate 属于正常回收流程，降级为调试日志避免刷告警
+        BK_LOGV(TAG, "[%s] Element has not create when AUDIO_ELEMENT_TERMINATE \n", el->tag);
         return BK_OK;
     }
     if (el->task_stack <= 0)

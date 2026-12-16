@@ -221,7 +221,9 @@ static void _bk_event_handler(bk_audio_player_handle_t player, audio_player_even
         return;
     }
 
-    BK_LOGI(AUDIO_PLAYER_TAG, "got event (%d) : %s\n", event, get_event_str(event));
+    // SONG_TICK 每秒触发一次，本工程不使用播放进度回调，避免刷屏
+    if (event != AUDIO_PLAYER_EVENT_SONG_TICK)
+        BK_LOGI(AUDIO_PLAYER_TAG, "got event (%d) : %s\n", event, get_event_str(event));
 
     if (player->event_handler_app)
     {

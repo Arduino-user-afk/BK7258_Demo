@@ -80,7 +80,8 @@ This option is used for beken file scan
 / Locale and Namespace Configurations
 /---------------------------------------------------------------------------*/
 
-#define FF_CODE_PAGE	437
+// 使用简体中文代码页 936（DBCS 模式），转换函数复用 libutf8 的 GB2312 表
+#define FF_CODE_PAGE	936
 /* This option specifies the OEM code page to be used on the target system.
 /  Incorrect code page setting can cause a file open failure.
 /

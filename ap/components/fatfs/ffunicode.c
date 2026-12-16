@@ -1893,7 +1893,7 @@ const WCHAR oem2uni932[] = {	/* Shift_JIS --> Unicode pairs */
 };
 #endif
 
-#if FF_CODE_PAGE == 936 || FF_CODE_PAGE == 0	/* Simplified Chinese */
+#if FF_CODE_PAGE == 0	/* Simplified Chinese 大表已由外部 GB2312 转换替代，仅动态代码页时编译 */
 static
 const WCHAR uni2oem936[] = {	/* Unicode --> GBK pairs */
 	0x00A4, 0xA1E8, 0x00A7, 0xA1EC, 0x00A8, 0xA1A7, 0x00B0, 0xA1E3,	0x00B1, 0xA1C0, 0x00B7, 0xA1A4, 0x00D7, 0xA1C1, 0x00E0, 0xA8A4,
@@ -15294,7 +15294,7 @@ WCHAR ff_oem2uni (	/* Returns Unicode character, zero on error */
 /* DBCS fixed code page                                                   */
 /*------------------------------------------------------------------------*/
 
-#if FF_CODE_PAGE != 0 && FF_CODE_PAGE >= 900
+#if FF_CODE_PAGE != 0 && FF_CODE_PAGE >= 900 && FF_CODE_PAGE != 936
 WCHAR ff_uni2oem (	/* Returns OEM code character, zero on error */
 	WCHAR	uni,	/* Unicode character to be converted */
 	WORD	cp		/* Code page for the conversion */
@@ -15361,6 +15361,147 @@ WCHAR ff_oem2uni (	/* Returns Unicode character, zero on error */
 	}
 	return c;
 }
+#endif
+
+
+/*------------------------------------------------------------------------*/
+/* OEM <==> Unicode conversions for CP936 using existing libutf8 tables   */
+/* 复用工程已链接的 GB2312 表，避免 ffunicode 自带整份 GBK 表导致 Flash 超限 */
+/*------------------------------------------------------------------------*/
+
+#if FF_CODE_PAGE == 936
+
+extern const unsigned char t_gb2312_utf8[][3];
+extern const unsigned char t_gb2312_utf8_ex[15][3];
+
+/* 常用中文标点与全角字符，避免歌名含标点时整条 LFN 回退成 8.3 短名 */
+static const WCHAR cp936_sym[][2] = {
+	{0x00B7,0xA1A4},{0x00D7,0xA1C1},{0x00F7,0xA1C2},{0x2014,0xA1AA},{0x2018,0xA1AE},{0x2019,0xA1AF},
+	{0x201C,0xA1B0},{0x201D,0xA1B1},{0x2026,0xA1AD},{0x2103,0xA1E6},{0x2116,0xA1ED},{0x3000,0xA1A1},
+	{0x3001,0xA1A2},{0x3002,0xA1A3},{0x3003,0xA1A8},{0x3005,0xA1A9},{0x3006,0xA965},{0x3007,0xA996},
+	{0x3008,0xA1B4},{0x3009,0xA1B5},{0x300A,0xA1B6},{0x300B,0xA1B7},{0x300C,0xA1B8},{0x300D,0xA1B9},
+	{0x300E,0xA1BA},{0x300F,0xA1BB},{0x3010,0xA1BE},{0x3011,0xA1BF},{0x3012,0xA893},{0x3013,0xA1FE},
+	{0x3014,0xA1B2},{0x3015,0xA1B3},{0x3016,0xA1BC},{0x3017,0xA1BD},{0x301D,0xA894},{0x301E,0xA895},
+	{0x3021,0xA940},{0x3022,0xA941},{0x3023,0xA942},{0x3024,0xA943},{0x3025,0xA944},{0x3026,0xA945},
+	{0x3027,0xA946},{0x3028,0xA947},{0x3029,0xA948},{0xFF01,0xA3A1},{0xFF02,0xA3A2},{0xFF03,0xA3A3},
+	{0xFF04,0xA1E7},{0xFF05,0xA3A5},{0xFF06,0xA3A6},{0xFF07,0xA3A7},{0xFF08,0xA3A8},{0xFF09,0xA3A9},
+	{0xFF0A,0xA3AA},{0xFF0B,0xA3AB},{0xFF0C,0xA3AC},{0xFF0D,0xA3AD},{0xFF0E,0xA3AE},{0xFF0F,0xA3AF},
+	{0xFF10,0xA3B0},{0xFF11,0xA3B1},{0xFF12,0xA3B2},{0xFF13,0xA3B3},{0xFF14,0xA3B4},{0xFF15,0xA3B5},
+	{0xFF16,0xA3B6},{0xFF17,0xA3B7},{0xFF18,0xA3B8},{0xFF19,0xA3B9},{0xFF1A,0xA3BA},{0xFF1B,0xA3BB},
+	{0xFF1C,0xA3BC},{0xFF1D,0xA3BD},{0xFF1E,0xA3BE},{0xFF1F,0xA3BF},{0xFF20,0xA3C0},{0xFF21,0xA3C1},
+	{0xFF22,0xA3C2},{0xFF23,0xA3C3},{0xFF24,0xA3C4},{0xFF25,0xA3C5},{0xFF26,0xA3C6},{0xFF27,0xA3C7},
+	{0xFF28,0xA3C8},{0xFF29,0xA3C9},{0xFF2A,0xA3CA},{0xFF2B,0xA3CB},{0xFF2C,0xA3CC},{0xFF2D,0xA3CD},
+	{0xFF2E,0xA3CE},{0xFF2F,0xA3CF},{0xFF30,0xA3D0},{0xFF31,0xA3D1},{0xFF32,0xA3D2},{0xFF33,0xA3D3},
+	{0xFF34,0xA3D4},{0xFF35,0xA3D5},{0xFF36,0xA3D6},{0xFF37,0xA3D7},{0xFF38,0xA3D8},{0xFF39,0xA3D9},
+	{0xFF3A,0xA3DA},{0xFF3B,0xA3DB},{0xFF3C,0xA3DC},{0xFF3D,0xA3DD},{0xFF3E,0xA3DE},{0xFF3F,0xA3DF},
+	{0xFF40,0xA3E0},{0xFF41,0xA3E1},{0xFF42,0xA3E2},{0xFF43,0xA3E3},{0xFF44,0xA3E4},{0xFF45,0xA3E5},
+	{0xFF46,0xA3E6},{0xFF47,0xA3E7},{0xFF48,0xA3E8},{0xFF49,0xA3E9},{0xFF4A,0xA3EA},{0xFF4B,0xA3EB},
+	{0xFF4C,0xA3EC},{0xFF4D,0xA3ED},{0xFF4E,0xA3EE},{0xFF4F,0xA3EF},{0xFF50,0xA3F0},{0xFF51,0xA3F1},
+	{0xFF52,0xA3F2},{0xFF53,0xA3F3},{0xFF54,0xA3F4},{0xFF55,0xA3F5},{0xFF56,0xA3F6},{0xFF57,0xA3F7},
+	{0xFF58,0xA3F8},{0xFF59,0xA3F9},{0xFF5A,0xA3FA},{0xFF5B,0xA3FB},{0xFF5C,0xA3FC},{0xFF5D,0xA3FD},
+	{0xFF5E,0xA1AB},{0xFFE0,0xA1E9},{0xFFE1,0xA1EA},{0xFFE2,0xA956},{0xFFE3,0xA3FE},{0xFFE4,0xA957},
+	{0xFFE5,0xA3A4},
+};
+
+/* Unicode -> GB2312 反向索引放到 RAM，避免额外拉起 27KB Flash 反向表 */
+#define CP936_HASH_SIZE 16384
+static WORD cp936_gb_hash[CP936_HASH_SIZE];
+static BYTE cp936_hash_ready;
+
+static WCHAR cp936_utf8_to_uni(const unsigned char *p)
+{
+	return (WCHAR)(((p[0] & 0x0F) << 12) | ((p[1] & 0x3F) << 6) | (p[2] & 0x3F));
+}
+
+static const unsigned char *cp936_gb_to_utf8(WORD gb)
+{
+	UINT idx;
+
+	if (gb >= 0xA3A1 && gb <= 0xA3AF)
+		return t_gb2312_utf8_ex[gb - 0xA3A1];
+	if (gb < 0xB0A1 || gb > 0xF7FE || (gb & 0xFF) < 0xA1 || (gb & 0xFF) > 0xFE)
+		return 0;
+	if (gb >= 0xD7FA && gb <= 0xD7FE) return 0;
+	idx = ((gb >> 8) - 0xB0) * 0xA2;
+	if (gb > 0xD7F9) gb -= 5;
+	idx = gb - 0xB0A1 - idx;
+	if (idx >= 6763) return 0;
+	return t_gb2312_utf8[idx];
+}
+
+static UINT cp936_hash_index(WCHAR uni)
+{
+	return (((UINT)uni * 40503u) >> 16) & (CP936_HASH_SIZE - 1);
+}
+
+static void cp936_build_hash(void)
+{
+	UINT idx = 0, h;
+	WORD hi, lo, gb;
+
+	for (hi = 0xB0; hi <= 0xF7; hi++) {
+		for (lo = 0xA1; lo <= 0xFE; lo++) {
+			if (hi == 0xD7 && lo > 0xF9) continue;
+			gb = (WORD)((hi << 8) | lo);
+			h = cp936_hash_index(cp936_utf8_to_uni(t_gb2312_utf8[idx]));
+			while (cp936_gb_hash[h]) h = (h + 1) & (CP936_HASH_SIZE - 1);
+			cp936_gb_hash[h] = gb;
+			idx++;
+		}
+	}
+	cp936_hash_ready = 1;
+}
+
+WCHAR ff_uni2oem (	/* Returns OEM code character, zero on error */
+	WCHAR	uni,	/* Unicode character to be converted */
+	WORD	cp		/* Code page for the conversion */
+)
+{
+	UINT i, h;
+	WORD gb;
+	const unsigned char *p;
+
+	if (uni < 0x80) return uni;		/* ASCII */
+	if (cp != FF_CODE_PAGE) return 0;
+	for (i = 0; i < 15; i++) {
+		if (cp936_utf8_to_uni(t_gb2312_utf8_ex[i]) == uni)
+			return (WCHAR)(0xA3A1 + i);
+	}
+	for (i = 0; i < sizeof(cp936_sym) / sizeof(cp936_sym[0]); i++) {
+		if (cp936_sym[i][0] == uni)
+			return cp936_sym[i][1];
+	}
+	if (!cp936_hash_ready) cp936_build_hash();
+	h = cp936_hash_index(uni);
+	while (cp936_gb_hash[h]) {
+		gb = cp936_gb_hash[h];
+		p = cp936_gb_to_utf8(gb);
+		if (p && cp936_utf8_to_uni(p) == uni)
+			return (WCHAR)gb;
+		h = (h + 1) & (CP936_HASH_SIZE - 1);
+	}
+	return 0;
+}
+
+WCHAR ff_oem2uni (	/* Returns Unicode character, zero on error */
+	WCHAR	oem,	/* OEM code to be converted */
+	WORD	cp		/* Code page for the conversion */
+)
+{
+	const unsigned char *p;
+	UINT i;
+
+	if (oem < 0x80) return oem;		/* ASCII */
+	if (cp != FF_CODE_PAGE) return 0;
+	p = cp936_gb_to_utf8((WORD)oem);
+	if (p) return cp936_utf8_to_uni(p);
+	for (i = 0; i < sizeof(cp936_sym) / sizeof(cp936_sym[0]); i++) {
+		if (cp936_sym[i][1] == (WORD)oem)
+			return cp936_sym[i][0];
+	}
+	return 0;
+}
+
 #endif
 
 

@@ -10,7 +10,6 @@ if (CONFIG_FATFS)
 		"ff.c"
 		"test_fatfs.c"
 		"driver_udisk.c"
-		"cc936.c"
 		"ccsbcs.c"
 		)
 endif()
