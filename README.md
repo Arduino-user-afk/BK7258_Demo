@@ -1,74 +1,77 @@
-# BK7258 Example Projects
+# BK7258 示例工程集合
 
-A collection of BK7258 example projects built on the **Beken Armino AVDK SMP** SDK, targeting the LCKFB (立创实战派) BK7258 development board with AP + CP dual cores.
-All projects are built with GCC + CMake/Make, and the generated images can be flashed directly.
+[English](README_EN.md) | 中文（默认）
+
+基于 **Beken Armino AVDK SMP** SDK 的 BK7258 示例工程集合，适配立创实战派 BK7258 开发板（AP + CP 双核）。
+所有工程均为 GCC + CMake/Make 构建，编译产物可直接烧录。
 
 ---
 
-## 1. Branches
+## 1. 分支说明
 
-| Branch | Content |
+| 分支 | 内容 |
 | --- | --- |
-| `main` | Demo projects only — each project sits at the repository root |
-| `full-sdk` | **Complete SDK environment + demo projects**, with projects under `demo/` and ready to build |
+| `main` | 仅 demo 示例工程，仓库根目录直接是各工程目录 |
+| `full-sdk` | **完整 SDK 环境 + demo 工程**，`demo/` 位于子目录，拉下来即可编译 |
 
-The two branches have independent histories and do not affect each other.
+两个分支独立提交历史，互不影响。
 
-## 2. Demo projects
+## 2. 示例工程
 
-| Project | Description | Main pins |
+| 工程 | 说明 | 主要引脚 |
 | --- | --- | --- |
-| `Hello` | Minimal dual-core boot and UART log example, verifies build, boot and AP entry | — |
-| `Button` | Polls three buttons and drives 12 WS2812B LEDs with solid colors via PWM | GPIO17/16/14, P18 |
-| `EXTI` | GPIO external interrupts for three buttons (pull-up, falling edge) | GPIO17/16/14 |
-| `Timer` | Hardware timer toggles the WS2812 strip (green on/off) every 500 ms | P18 |
-| `Servo_test1` | PWM servo test: sweeps 0-180° by 10° per second | P25 |
-| `Servo_test2` | 4-channel servo library, software PWM by default (hardware PWM optional) | P22~P25 |
-| `Uart1_test` | AP UART1 transmit and hardware loopback; logs on CP UART0 | UART1: GPIO0/1 |
-| `Wifi` | 2.4 GHz Wi-Fi AT test | — |
-| `Ws2812_flash` | 12-LED WS2812 strip driver with CLI-controlled effects | P18 / PWM0 |
-| `I2C_0.96_OLED` | 0.96" I2C OLED display (STM32 display library port) | I2C1: SCL=P0, SDA=P1 |
-| `U8g2_menu` | U8g2 driven 128×64 SSD1306 with a multi-level menu and buttons | I2C1, GPIO17/16 |
+| `Hello` | 最小双核启动与串口日志示例，用于确认构建、启动、AP 入口正常 | — |
+| `Button` | 轮询三个按键，通过 PWM 驱动 12 颗 WS2812B 显示对应纯色 | GPIO17/16/14，P18 |
+| `EXTI` | 三个按键的 GPIO 外部中断（内部上拉、下降沿触发） | GPIO17/16/14 |
+| `Timer` | 硬件定时器每 500ms 翻转状态，控制 WS2812 绿色亮/灭 | P18 |
+| `Servo_test1` | 舵机 PWM 测试，0~180° 每秒递增 10° 循环 | P25 |
+| `Servo_test2` | 4 路舵机库，默认软件 PWM（可切换硬件 PWM），接口兼容 Arduino Servo | P22~P25 |
+| `SDcard_SPI` | SPI 模式 TF 卡读写：FatFs + VFS，演示创建、写入、追加、读取、删除和列目录 | SPI1: GPIO2/3/4/5，CD=GPIO15 |
+| `Uart1_test` | AP UART1 发送与硬件环回测试，CP UART0 查看日志 | UART1: GPIO0/1 |
+| `Wifi` | 2.4GHz Wi-Fi AT 测试 | — |
+| `Ws2812_flash` | 12 颗 WS2812 灯带驱动，串口命令控制灯效 | P18 / PWM0 |
+| `I2C_0.96_OLED` | 0.96 寸 I2C OLED 显示（移植 STM32 显示库） | I2C1: SCL=P0, SDA=P1 |
+| `U8g2_menu` | U8g2 驱动 128×64 SSD1306，多级菜单 + 按键操作 | I2C1，GPIO17/16 |
 
-Implementation details, CLI commands and caveats for each project are in `demo/<project>/说明.md`.
+每个工程的实现细节、串口命令和注意事项见 `demo/<工程名>/说明.md`。
 
-## 3. Environment
+## 3. 环境准备
 
-### 3.1 SDK layout
+### 3.1 SDK 目录
 
 ```
 bk_avdk_smp/
-├── ap/           AP side components and driver adaptation
-├── cp/           CP side components
-├── components/   Custom components referenced explicitly by projects
-├── demo/         User projects
-├── projects/     Official example projects
-├── tools/        Build scripts, packaging and flashing tools
-└── Makefile      Top-level build entry
+├── ap/           AP 侧组件与驱动适配
+├── cp/           CP 侧组件
+├── components/   自定义组件（由工程显式引用）
+├── demo/         自建工程
+├── projects/     官方示例工程
+├── tools/        构建脚本、打包与烧录工具
+└── Makefile      顶层构建入口
 ```
 
-### 3.2 Toolchain
+### 3.2 工具链
 
-| Item | Requirement |
+| 项目 | 要求 |
 | --- | --- |
-| Compiler | `arm-none-eabi-gcc` 10.3 series (e.g. `gcc-arm-none-eabi-10.3-2021.10`) |
-| Build tools | `make`, `cmake` (>= 3.5), Python 3 |
-| Environment | The `bin` directory of the toolchain must be in `PATH` |
+| 编译器 | `arm-none-eabi-gcc` 10.3 系列（如 `gcc-arm-none-eabi-10.3-2021.10`） |
+| 构建 | `make`、`cmake`（≥ 3.5）、Python 3 |
+| 环境变量 | `arm-none-eabi-*` 所在 `bin` 目录必须在 `PATH` 中 |
 
-Verify:
+验证：
 
 ```bash
-arm-none-eabi-gcc -v      # should print 10.3.x
+arm-none-eabi-gcc -v      # 应输出 10.3.x
 python3 --version
 ```
 
-> The toolchain archive exceeds GitHub's 100 MB per-file limit and is not included in this repository.
+> 工具链压缩包体积超过 GitHub 单文件 100MB 上限，仓库未收录，需自行下载安装。
 
-## 4. Creating a new project
+## 4. 新建一个工程
 
-A project is created by **copying the official minimal project and trimming it**, not by writing a build system from scratch.
+工程不是“从零写 Makefile”，而是**复制官方最小工程后裁剪**。
 
-### 4.1 Copy the template
+### 4.1 复制模板
 
 ```bash
 cd ~/shizhanpai_bk7258/bk_avdk_smp
@@ -77,9 +80,9 @@ cp -a projects/app/* demo/my_app/
 cd demo/my_app
 ```
 
-### 4.2 Keep BK7258 only
+### 4.2 只保留 BK7258
 
-The template also carries BK7257 configurations and CI entries. Remove them:
+官方模板同时带 BK7257 的配置与自测入口，需删除：
 
 ```bash
 rm -rf ap/config/bk7257_ap
@@ -88,9 +91,9 @@ rm -rf partitions/bk7257
 rm -rf .ci app.rst build
 ```
 
-### 4.3 Fix `SDK_DIR` in the Makefile
+### 4.3 修正 Makefile 的 SDK 路径
 
-`demo/<project>/Makefile` must point `SDK_DIR` at the SDK root. Since the project sits in `demo/`, that is `../../`:
+`demo/<工程>/Makefile` 中 `SDK_DIR` 必须指向 SDK 根目录（工程在 `demo/` 下，因此是 `../../`）：
 
 ```makefile
 SDK_DIR ?= $(abspath ../../)
@@ -102,14 +105,14 @@ endif
 include $(PROJECT_MAKE_FILE)
 ```
 
-### 4.4 Let the shared `components/` join the build
+### 4.4 让根 `components/` 参与构建
 
-`demo/<project>/CMakeLists.txt`:
+`demo/<工程>/CMakeLists.txt`：
 
 ```cmake
 cmake_minimum_required(VERSION 3.5)
 
-# Avoid git version lookup failures when the tree is not a git repo
+# 避免无 git 时 cmake 读取版本失败
 set(PROJECT_VER "1.0.0")
 
 include($ENV{ARMINO_TOOLS_PATH}/build_tools/cmake/project.cmake)
@@ -121,73 +124,73 @@ set(EXTRA_COMPONENTS_DIRS
 project(app)
 ```
 
-`components/` may start empty. Board drivers and business modules live there and are referenced by projects through `PRIV_REQUIRES`.
-**Never copy SDK internal sources into a project directory.**
+`components/` 可以一开始为空，后续板级驱动、业务组件放这里，由工程通过 `PRIV_REQUIRES` 引用。
+**不要把 SDK 内部源码拷进工程目录。**
 
-## 5. Project layout
+## 5. 工程目录结构
 
 ```
 demo/Ws2812_flash/
-├── CMakeLists.txt          Top-level CMake, declares EXTRA_COMPONENTS_DIRS
-├── Makefile                Build entry, defines SDK_DIR
-├── pj_config.mk            Project-level build variables (empty by default)
-├── 说明.md                 Feature, pinout and CLI documentation
-├── ap/                     AP core (CM33) code
-│   ├── CMakeLists.txt      Source list and dependency declaration
-│   ├── ap_main.c           AP entry point
-│   ├── *.c / *.h           Business sources
-│   └── config/bk7258_ap/   AP configuration
-│       ├── config                          Kconfig generated options (CONFIG_*)
-│       ├── no_cli.config                   Slim config with CLI disabled
-│       ├── lwipopts_custom.h               lwIP stack parameters
-│       ├── mbedtls_custom_config_file.h    mbedTLS trimming
-│       └── usr_gpio_cfg.h                  Pin mux and power-on levels
-├── cp/                     CP core (coprocessor) code
-│   ├── cp_main.c           CP entry point
+├── CMakeLists.txt          工程顶层 CMake，声明 EXTRA_COMPONENTS_DIRS
+├── Makefile                构建入口，定义 SDK_DIR
+├── pj_config.mk            工程级构建变量（默认空）
+├── 说明.md                 本工程的功能、引脚、命令说明
+├── ap/                     AP 核（CM33 主核）代码
+│   ├── CMakeLists.txt      源文件清单与依赖声明
+│   ├── ap_main.c           AP 侧入口
+│   ├── *.c / *.h           业务源文件
+│   └── config/bk7258_ap/   AP 侧配置
+│       ├── config                          Kconfig 生成的工程配置（CONFIG_*）
+│       ├── no_cli.config                   关闭 CLI 的精简配置
+│       ├── lwipopts_custom.h               lwIP 协议栈参数
+│       ├── mbedtls_custom_config_file.h    mbedTLS 裁剪配置
+│       └── usr_gpio_cfg.h                  引脚复用与上电默认电平
+├── cp/                     CP 核（协处理核）代码
+│   ├── cp_main.c           CP 侧入口
 │   └── config/bk7258/
-│       ├── config, no_cli.config, usr_gpio_cfg.h   Same as AP side
-│       ├── qspi_dl.csv          Download/partition description for the flash tool
-│       └── sub.bin              CP sub-firmware, merged into the final image
+│       ├── config, no_cli.config, usr_gpio_cfg.h   同上
+│       ├── qspi_dl.csv         烧录工具的下载/分区描述
+│       └── sub.bin             CP 侧子固件，打包时并入整包
 ├── partitions/bk7258/
-│   ├── auto_partitions.csv     Partition table (bootloader / app / data)
-│   └── ram_regions.csv         RAM region layout
-└── build/                  Build output (not tracked)
+│   ├── auto_partitions.csv     分区表（bootloader / app / 数据区布局）
+│   └── ram_regions.csv         内存区域划分
+└── build/                  编译产物（不纳入仓库）
 ```
 
-### 5.1 Key files
+### 5.1 关键文件说明
 
-| File | Purpose | When to edit |
+| 文件 | 作用 | 何时改 |
 | --- | --- | --- |
-| `Makefile` | Forwards `make bk7258` to the SDK top-level build | Change `SDK_DIR` if the project moves |
-| `CMakeLists.txt` | Declares extra component directories | Rarely |
-| `ap/CMakeLists.txt` | **Source list** and dependencies (`PRIV_REQUIRES`) | Every time a `.c` is added or removed |
-| `ap/ap_main.c` | AP application entry | Put initialisation here |
-| `ap/config/bk7258_ap/config` | Kconfig options such as `CONFIG_XXX=y` | Enabling features, log level |
-| `usr_gpio_cfg.h` | Pin mux table | Changing pins or power-on levels |
-| `partitions/*.csv` | Flash partition and RAM layout | Resizing or adding partitions |
-| `cp/config/bk7258/sub.bin` | CP sub-firmware | Provided by the SDK, usually untouched |
+| `Makefile` | 把 `make bk7258` 转发给 SDK 顶层构建 | 工程位置变动时改 `SDK_DIR` |
+| `CMakeLists.txt` | 声明额外组件目录 | 一般不用改 |
+| `ap/CMakeLists.txt` | **源文件清单**与依赖（`PRIV_REQUIRES`） | 新增/删除 `.c` 必须改 `srcs` |
+| `ap/ap_main.c` | AP 侧应用入口 | 业务初始化放这里 |
+| `ap/config/bk7258_ap/config` | Kconfig 配置，形如 `CONFIG_XXX=y` | 开关功能、改日志等级等 |
+| `usr_gpio_cfg.h` | 引脚复用表 | 换引脚、改上电电平 |
+| `partitions/*.csv` | Flash 分区与 RAM 布局 | 改分区大小/新增数据区 |
+| `cp/config/bk7258/sub.bin` | CP 子固件 | 由 SDK 提供，一般不动 |
 
-### 5.2 Viewing the layout
+### 5.2 如何查看工程目录
 
 ```bash
-# Two levels, skipping build/
+# 只看两层结构，忽略 build
 tree -L 2 -I build demo/Ws2812_flash
 
-# Without tree
+# 不装 tree 时
 find demo/Ws2812_flash -maxdepth 2 -not -path '*/build*' | sort
 
-# Sources actually compiled into a project
+# 看某个工程实际参与编译的源文件
 cat demo/Ws2812_flash/ap/CMakeLists.txt
 ```
 
-### 5.3 Adding source files
+### 5.3 新增源文件
 
-1. Put the `.c` / `.h` files in `ap/` (or `components/<module>/`);
-2. Add the file names to `srcs` in `ap/CMakeLists.txt`:
+1. 把 `.c` / `.h` 放进 `ap/`（或 `components/<模块>/`）；
+2. 修改 `ap/CMakeLists.txt` 的 `srcs`：
 
 ```cmake
 set(incs .)
-set(srcs ap_main.c ws2812.c uart.c)      # <- add file names here
+set(srcs ap_main.c ws2812.c uart.c)      # ← 在这里加文件名
 
 armino_component_register(
     SRCS "${srcs}"
@@ -196,74 +199,74 @@ armino_component_register(
 )
 ```
 
-3. Declare the SDK drivers you use in `PRIV_REQUIRES`, otherwise linking fails with undefined symbols.
+3. 用到的 SDK 驱动要在 `PRIV_REQUIRES` 中声明，否则链接报未定义。
 
-## 6. Build
+## 6. 编译
 
-### 6.1 Command
+### 6.1 编译命令
 
 ```bash
 cd ~/shizhanpai_bk7258/bk_avdk_smp/demo/Ws2812_flash
 make bk7258 -j8
 ```
 
-- `bk7258` is the **SOC target** (`TARGET := $(MAKECMDGOALS)`) and must be passed as the make goal;
-- The project name is taken from the directory name (`PROJECT_NAME := $(notdir $(PROJECT_PATH))`);
-- The first build configures CMake from scratch and takes longer; later builds are incremental.
+- `bk7258` 是 **SOC 目标**（`TARGET := $(MAKECMDGOALS)`），必须作为 make 目标传入；
+- 工程名自动取目录名（`PROJECT_NAME := $(notdir $(PROJECT_PATH))`）；
+- 首次编译会完整配置 CMake，耗时较长，之后增量编译。
 
-Clean:
+清理：
 
 ```bash
-make clean          # equals rm -rf ./build
+make clean          # 等价于 rm -rf ./build
 ```
 
-### 6.2 Output
+### 6.2 编译产物
 
 ```
-demo/<project>/build/bk7258/<project>/package/
-├── all_final_qspi_dl.bin   Full image (recommended for flashing)
-├── all-app.bin             Application image
-├── app_pack.rbl            Package for OTA / upgrade
-└── build_summary.txt       Memory usage and image information
+demo/<工程名>/build/bk7258/<工程名>/package/
+├── all_final_qspi_dl.bin   整包固件（推荐烧录用这个）
+├── all-app.bin             应用整包
+├── app_pack.rbl            OTA / 升级用的打包文件
+└── build_summary.txt       内存占用与镜像信息
 ```
 
-### 6.3 Success criteria
+### 6.3 编译成功判据
 
-No `error` in the terminal and `.bin` files present in the `package/` directory above.
-If `config` or the partition tables were modified, run `make clean` first so stale cached configuration is not reused.
+终端无 `error`，且上述 `package/` 目录中生成 `.bin`。
+若修改过 `config` 或分区表，建议先 `make clean` 再编译，避免缓存配置残留。
 
-## 7. Flash
+## 7. 烧录
 
-1. Connect the board over USB Type-C;
-2. Open **BKFIL / Beken flash tool** and select
-   `demo/<project>/build/bk7258/<project>/package/all_final_qspi_dl.bin`;
-3. Follow the tool to put the board into download mode and start flashing;
-4. Reset the board after flashing completes.
+1. 开发板通过 USB Type-C 连接电脑；
+2. 打开 **BKFIL / Beken 烧录工具**，选择
+   `demo/<工程名>/build/bk7258/<工程名>/package/all_final_qspi_dl.bin`；
+3. 按工具提示进入下载模式并开始烧录；
+4. 烧录完成后复位开发板。
 
-### UART log
+### 串口日志
 
-| Item | Value |
+| 项目 | 说明 |
 | --- | --- |
-| Port | CP UART0 (the USB Type-C / CH340K port) |
-| Format | 115200, 8N1 |
-| Purpose | AP/CP logs and CLI commands |
+| 端口 | CP UART0（USB Type-C / CH340K 对应的串口） |
+| 波特率 | 115200，8N1 |
+| 用途 | AP/CP 日志与 CLI 命令 |
 
-A boot banner such as `READY: ...` confirms the firmware is running.
+看到启动日志（如 `READY: ...`）即说明固件运行正常。
 
-## 8. FAQ
+## 8. 常见问题
 
-| Symptom | Cause | Fix |
+| 现象 | 原因 | 处理 |
 | --- | --- | --- |
-| `project_main.mk not exist` | Wrong `SDK_DIR` in the Makefile | Set it to `$(abspath ../../)` |
-| `please input soc target` | No SOC goal passed | Run `make bk7258`, not plain `make` |
-| A new `.c` is not compiled | Missing from `srcs` in `ap/CMakeLists.txt` | Add the file name and rebuild |
-| Undefined symbol at link time | Dependency not declared | Add the driver component to `PRIV_REQUIRES` |
-| Changes to `config` have no effect | Stale build cache | `make clean` then rebuild |
-| Flashed but no log | Wrong port, baud rate, or port busy | Use CP UART0 at 115200 and close other serial tools |
-| Repository grows too large | `build/` not cleaned | `make clean`; `build/` is not tracked |
+| `project_main.mk not exist` | `Makefile` 里 `SDK_DIR` 路径不对 | 改为 `$(abspath ../../)` |
+| `please input soc target` | 没有传 SOC 目标 | 用 `make bk7258`，不要只写 `make` |
+| 新增的 `.c` 没被编译 | 未加入 `ap/CMakeLists.txt` 的 `srcs` | 补充文件名后重新编译 |
+| 链接报未定义符号 | 依赖未声明 | 在 `PRIV_REQUIRES` 中加入对应驱动组件 |
+| 改了 `config` 不生效 | 构建缓存 | `make clean` 后重编 |
+| 烧录成功但无日志 | 串口选错/波特率不对/占用 | 选 CP UART0，115200，关闭占用串口的程序 |
+| 仓库体积过大 | `build/` 未清理 | `make clean`；`build/` 不纳入版本管理 |
 
-## 9. Notes
+## 9. 说明
 
-- `build/` output is **not** tracked; clone and build locally.
-- The toolchain archive is **not** included (exceeds GitHub's 100 MB per-file limit).
-- AP logs are printed through the CP UART by default; refer to each project's `说明.md` for port and baud rate.
+- 仓库**不包含** `build/` 编译产物，克隆后需自行编译。
+- 仓库**不包含**工具链压缩包（超过 GitHub 单文件 100MB 限制）。
+- AP 侧日志默认通过 CP 串口（USB Type-C / CH340K）输出，具体端口与波特率以各工程 `说明.md` 为准。
