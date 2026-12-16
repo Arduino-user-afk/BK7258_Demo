@@ -16,6 +16,8 @@
 
 两个分支独立提交历史，互不影响。
 
+> `Max98357_SD_MusicPlayer` 还依赖 `full-sdk` 分支中的 SDK 修改（FatFs CP936 中文长文件名、播放器/流水线日志），在 `main` 分支单独使用该工程时请同步这些修改或直接使用 `full-sdk` 分支。
+
 ## 2. 示例工程
 
 | 工程 | 说明 | 主要引脚 |
@@ -27,6 +29,7 @@
 | `Servo_test1` | 舵机 PWM 测试，0~180° 每秒递增 10° 循环 | P25 |
 | `Servo_test2` | 4 路舵机库，默认软件 PWM（可切换硬件 PWM），接口兼容 Arduino Servo | P22~P25 |
 | `SDcard_SPI` | SPI 模式 TF 卡读写：FatFs + VFS，演示创建、写入、追加、读取、删除和列目录 | SPI1: GPIO2/3/4/5，CD=GPIO15 |
+| `Max98357_SD_MusicPlayer` | MAX98357 I2S 功放 + TF 卡多格式音乐播放器，三按键控制 | I2S: P6/P7/P9；SPI1: P2/3/4/5，CD=P15；KEY: P17/16/14 |
 | `Uart1_test` | AP UART1 发送与硬件环回测试，CP UART0 查看日志 | UART1: GPIO0/1 |
 | `Wifi` | 2.4GHz Wi-Fi AT 测试 | — |
 | `Ws2812_flash` | 12 颗 WS2812 灯带驱动，串口命令控制灯效 | P18 / PWM0 |

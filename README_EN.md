@@ -16,6 +16,8 @@ All projects are built with GCC + CMake/Make, and the generated images can be fl
 
 The two branches have independent histories and do not affect each other.
 
+> `Max98357_SD_MusicPlayer` also depends on SDK changes in the `full-sdk` branch (FatFs CP936 long Chinese file names, player/pipeline log tweaks). Sync those changes when using it alone on `main`, or use the `full-sdk` branch directly.
+
 ## 2. Demo projects
 
 | Project | Description | Main pins |
@@ -27,6 +29,7 @@ The two branches have independent histories and do not affect each other.
 | `Servo_test1` | PWM servo test: sweeps 0-180° by 10° per second | P25 |
 | `Servo_test2` | 4-channel servo library, software PWM by default (hardware PWM optional) | P22~P25 |
 | `SDcard_SPI` | TF card over SPI with FatFs + VFS: create, write, append, read, delete and list demo | SPI1: GPIO2/3/4/5, CD=GPIO15 |
+| `Max98357_SD_MusicPlayer` | MAX98357 I2S amp + TF-card multi-format music player with three-button control | I2S: P6/P7/P9; SPI1: P2/3/4/5, CD=P15; KEY: P17/16/14 |
 | `Uart1_test` | AP UART1 transmit and hardware loopback; logs on CP UART0 | UART1: GPIO0/1 |
 | `Wifi` | 2.4 GHz Wi-Fi AT test | — |
 | `Ws2812_flash` | 12-LED WS2812 strip driver with CLI-controlled effects | P18 / PWM0 |
