@@ -495,6 +495,8 @@ bool bk_timer_is_interrupt_triggered(timer_id_t timer_id)
     return timer_hal_is_interrupt_triggered(&s_timer.hal, timer_id, int_status);
 }
 
+uint32_t timer_clear_isr_status(void) __BK_SECTION(".itcm");
+
 uint32_t timer_clear_isr_status(void)
 {
 	uint32_t int_status;

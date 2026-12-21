@@ -198,7 +198,9 @@ class bk_sdk_project(bk_project):
 
         ota_bin = ota_pack()
         self.build_summary += f"ota binary: {ota_bin}\n"
-        do_qspi_dl_flash_package("all-app.bin", 0, 0, "all_final_qspi_dl.bin")
+        # 最终烧录固件默认按工程名命名，避免所有工程都叫 all_final_qspi_dl.bin
+        final_firmware = f"{self.project_name}.bin"
+        do_qspi_dl_flash_package("all-app.bin", 0, 0, final_firmware)
 
     def _copy_bootloader_to_pack_dir(self, pack_dir: Path):
         """ override super class method"""

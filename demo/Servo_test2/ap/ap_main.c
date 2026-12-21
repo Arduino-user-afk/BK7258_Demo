@@ -33,10 +33,10 @@ int main(void)
         servo_write(&my_servo4, 0);
         rtos_delay_milliseconds(1000);   // 保持 1s
 
-        servo_write(&my_servo1, 0);
-        servo_write(&my_servo2, 180);
-        servo_write(&my_servo3, 0);
-        servo_write(&my_servo4, 180);
-        rtos_delay_milliseconds(1000);   // 保持 1s
+        // servo_write(&my_servo1, 0);
+        // servo_write(&my_servo2, 180);
+        // servo_write(&my_servo3, 0);
+        // servo_write(&my_servo4, 180);
+        // rtos_delay_milliseconds(1000);   // 保持 1s
     }
 }

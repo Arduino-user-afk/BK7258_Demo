@@ -382,7 +382,8 @@ bk_err_t wdrv_init()
         goto wdrv_init_failed;
     }
     
-    ret = rtos_smp_create_thread(&wdrv_env.handle,
+    // WiFi 驱动线程固定到 CPU1，避免与 CPU0 上的软件 PWM 中断争抢
+    ret = rtos_core1_create_thread(&wdrv_env.handle,
                                 WDRV_TASK_PRIO,
                                 "wdrv_thread",
                                 (beken_thread_function_t)wdrv_main,

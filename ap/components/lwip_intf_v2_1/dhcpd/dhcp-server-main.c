@@ -17,7 +17,7 @@ int dhcp_server_start(void *intrfc_handle)
 		return -1;
 	}
 
-	ret = rtos_create_thread(&dhcpd_thread,
+	ret = rtos_core1_create_thread(&dhcpd_thread,
 		BEKEN_APPLICATION_PRIORITY,
 		"dhcp-server",
 		(beken_thread_function_t)dhcp_server,

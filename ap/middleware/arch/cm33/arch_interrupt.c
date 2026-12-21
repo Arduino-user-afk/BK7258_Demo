@@ -14,6 +14,7 @@
 
 #include "sdkconfig.h"
 #include "armstar.h"
+#include <common/bk_compiler.h>
 #include "arch_interrupt.h"
 #include "components/log.h"
 #include "sys_driver.h"
@@ -95,7 +96,7 @@ void arch_interrupt_unregister_int(uint32_t int_number)
 	s_irq_handler[int_number] = NULL;
 }
 
-__attribute__((section(".itcm_sec_code"))) int_group_isr_t arch_interrupt_get_handler(uint32_t int_number)
+__BK_SECTION(".itcm") int_group_isr_t arch_interrupt_get_handler(uint32_t int_number)
 {
 	return s_irq_handler[int_number];
 }

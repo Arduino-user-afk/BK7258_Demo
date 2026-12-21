@@ -14,6 +14,7 @@
 
 #include "icu_driver.h"
 #include "interrupt_base.h"
+#include <common/bk_compiler.h>
 #include <driver/int.h>
 #include "sdkconfig.h"
 #include "armstar.h"
@@ -177,6 +178,8 @@ void __attribute__ ((interrupt)) LA_Handler(void)
 	ARCH_ISR_HANDLER(12);
 }
 
+// TIMER1 组承载舵机软件 PWM，入口放 ITCM，避免 WiFi 期间 Flash 取指延迟
+void __attribute__ ((interrupt)) TIMER1_Handler(void) __BK_SECTION(".itcm");
 void __attribute__ ((interrupt)) TIMER1_Handler(void)
 {
 	ARCH_ISR_HANDLER(13);

@@ -62,6 +62,21 @@ bk_err_t bk_i2s_driver_init(void);
 bk_err_t bk_i2s_driver_deinit(void);
 
 /**
+ * @brief     Select active i2s gpio group / controller
+ *
+ * The i2s driver keeps a global controller index used by most APIs.
+ * When two I2S groups (for example RX on group1 and TX on group0) are used
+ * at the same time, call this API before operating each group.
+ *
+ * @param id gpio group id: I2S_GPIO_GROUP_0 / 1 / 2
+ *
+ * @return
+ *    - BK_OK: succeed
+ *    - BK_ERR_I2S_PARAM: invalid group id
+ */
+bk_err_t bk_i2s_select_group(i2s_gpio_group_id_t id);
+
+/**
  * @brief     Init i2s module
  *
  * This API init the i2s module:

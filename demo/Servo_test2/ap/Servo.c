@@ -12,7 +12,6 @@
  */
 
 #include "Servo.h"
-
 #include <driver/pwm.h>
 #include <driver/timer.h>
 #include <timer_ll.h>

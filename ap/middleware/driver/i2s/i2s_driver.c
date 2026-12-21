@@ -509,15 +509,12 @@ bk_err_t bk_i2s_deinit(void)
 	if (i2s_index == 0) {
 		I2S_RETURN_ON_NOT_INIT();
 		drv_info = i2s_drv_info;
-        i2s_drv_info = NULL;
 	} else if (i2s_index == 1) {
 		I2S1_RETURN_ON_NOT_INIT();
 		drv_info = i2s1_drv_info;
-        i2s1_drv_info = NULL;
 	} else if (i2s_index == 2) {
 		I2S2_RETURN_ON_NOT_INIT();
 		drv_info = i2s2_drv_info;
-        i2s2_drv_info = NULL;
 	} else {
 		return BK_FAIL;
 	}
@@ -537,6 +534,20 @@ bk_err_t bk_i2s_deinit(void)
 	if (drv_info->chl3_cfg) {
 		bk_i2s_chl_deinit(I2S_CHANNEL_3, I2S_TXRX_TYPE_TX);
 		bk_i2s_chl_deinit(I2S_CHANNEL_3, I2S_TXRX_TYPE_RX);
+	}
+
+	// 必须等 chl_deinit 全部完成后再清空全局指针，bk_i2s_chl_deinit 内部按 index 重新取该指针
+	// 同时清除初始化标志，确保下一次 bk_i2s_init() 会重新分配并配置 drv_info；
+	// 否则再次打开 I2S 时会因标志残留而直接返回 BK_OK，chl_init 拿到空指针崩溃。
+	if (i2s_index == 0) {
+		i2s_drv_info = NULL;
+		s_i2s_driver_is_init = false;
+	} else if (i2s_index == 1) {
+		i2s1_drv_info = NULL;
+		s_i2s1_driver_is_init = false;
+	} else {
+		i2s2_drv_info = NULL;
+		s_i2s2_driver_is_init = false;
 	}
 
 	if (drv_info) {
@@ -1528,6 +1539,9 @@ bk_err_t bk_i2s_chl_init(i2s_channel_id_t chl, i2s_txrx_type_t type, uint32_t bu
 		return BK_FAIL;
 	}
 
+	if (!drv_info)
+		return BK_FAIL;
+
 	switch (chl) {
 		case I2S_CHANNEL_1:
 				if (drv_info->chl1_cfg == NULL) {
@@ -1928,6 +1942,9 @@ bk_err_t bk_i2s_chl_deinit(i2s_channel_id_t chl, i2s_txrx_type_t type)
 		return BK_FAIL;
 	}
 
+	if (!drv_info)
+		return BK_FAIL;
+
 	switch (chl) {
 		case I2S_CHANNEL_1:
 			if (type == I2S_TXRX_TYPE_TX) {
@@ -1975,7 +1992,7 @@ bk_err_t bk_i2s_chl_deinit(i2s_channel_id_t chl, i2s_txrx_type_t type)
 					drv_info->chl1_cfg->rx_cfg = NULL;
 				}
 			}
-			if (drv_info->chl1_cfg->tx_cfg == NULL && drv_info->chl1_cfg->rx_cfg == NULL) {
+			if (drv_info->chl1_cfg && drv_info->chl1_cfg->tx_cfg == NULL && drv_info->chl1_cfg->rx_cfg == NULL) {
 				if (drv_info->chl1_cfg) {
 					os_free(drv_info->chl1_cfg);
 					drv_info->chl1_cfg = NULL;
@@ -2029,7 +2046,7 @@ bk_err_t bk_i2s_chl_deinit(i2s_channel_id_t chl, i2s_txrx_type_t type)
 					drv_info->chl2_cfg->rx_cfg = NULL;
 				}
 			}
-			if (drv_info->chl2_cfg->tx_cfg == NULL && drv_info->chl2_cfg->rx_cfg == NULL) {
+			if (drv_info->chl2_cfg && drv_info->chl2_cfg->tx_cfg == NULL && drv_info->chl2_cfg->rx_cfg == NULL) {
 				if (drv_info->chl2_cfg)
 					os_free(drv_info->chl2_cfg);
 				drv_info->chl2_cfg = NULL;
@@ -2082,7 +2099,7 @@ bk_err_t bk_i2s_chl_deinit(i2s_channel_id_t chl, i2s_txrx_type_t type)
 					drv_info->chl3_cfg->rx_cfg = NULL;
 				}
 			}
-			if (drv_info->chl3_cfg->tx_cfg == NULL && drv_info->chl3_cfg->rx_cfg == NULL) {
+			if (drv_info->chl3_cfg && drv_info->chl3_cfg->tx_cfg == NULL && drv_info->chl3_cfg->rx_cfg == NULL) {
 				if (drv_info->chl3_cfg)
 					os_free(drv_info->chl3_cfg);
 				drv_info->chl3_cfg = NULL;
@@ -2206,6 +2223,15 @@ bk_err_t bk_i2s_start(void)
 			break;
 	}
 
+	return BK_OK;
+}
+
+bk_err_t bk_i2s_select_group(i2s_gpio_group_id_t id)
+{
+	if (id >= I2S_GPIO_GROUP_MAX)
+		return BK_ERR_I2S_PARAM;
+
+	i2s_hal_set_cfg_index((uint8_t)id);
 	return BK_OK;
 }
 
