@@ -35,8 +35,16 @@ The two branches have independent histories and do not affect each other.
 | `Ws2812_flash` | 12-LED WS2812 strip driver with CLI-controlled effects | P18 / PWM0 |
 | `I2C_0.96_OLED` | 0.96" I2C OLED display (STM32 display library port) | I2C1: SCL=P0, SDA=P1 |
 | `U8g2_menu` | U8g2 driven 128×64 SSD1306 with a multi-level menu and buttons | I2C1, GPIO17/16 |
+| `Servo_dog` | Quad-servo robot dog actions, OLED expressions, web control and angle calibration | Servos P22~P25, OLED I2C1 |
+| `Voice_Recording1` | ES8311 microphone recording to WAV on a SPI TF card | ES8311 I2C1/I2S, TF SPI1, key P17 |
+| `ES8311+NS4150B` | ES8311 mic capture + NS4150B speaker loopback test | I2C1, I2S |
+| `INMP441_Speaker` | INMP441 digital mic capture with real-time MAX98357 playback | I2S RX P40/P41/P42, I2S TX P6/P7/P9 |
+| `Bluetooth_Player` | Classic Bluetooth A2DP speaker with SBC decode and MAX98357 output | Bluetooth, I2S P6/P7/P9 |
+| `Bluetooth_Player2` | Classic Bluetooth A2DP speaker with SBC decode and ES8311 + NS4150B output | Bluetooth, I2C1, I2S |
+| `Online_ASR` | ES8311/INMP441 capture + VAD sentence upload to FunASR | I2C1/I2S or I2S RX |
+| `Local_ASR` | Local offline speech recognition project (minimal entry for now) | — |
 
-Implementation details, CLI commands and caveats for each project are in `demo/<project>/说明.md`.
+Implementation details, CLI commands and caveats for each project are in `<project>/说明.md`.
 
 ## 3. Environment
 
@@ -162,7 +170,7 @@ make bk7258 -j8
 Output:
 
 ```text
-build/bk7258/Max98357_SD_MusicPlayer/package/all_final_qspi_dl.bin
+build/bk7258/Max98357_SD_MusicPlayer/package/Max98357_SD_MusicPlayer.bin
 ```
 
 #### 3.3.3 Connect VS Code to WSL
@@ -185,10 +193,35 @@ code .
 The firmware generated inside WSL can be selected directly in the BKFIL flash tool on Windows through the UNC path:
 
 ```text
-\\wsl$\Ubuntu\home\<user>\shizhanpai_bk7258\bk_avdk_smp\demo\Max98357_SD_MusicPlayer\build\bk7258\Max98357_SD_MusicPlayer\package\all_final_qspi_dl.bin
+\\wsl$\Ubuntu\home\<user>\shizhanpai_bk7258\bk_avdk_smp\demo\Max98357_SD_MusicPlayer\build\bk7258\Max98357_SD_MusicPlayer\package\Max98357_SD_MusicPlayer.bin
 ```
 
-Alternatively copy `all_final_qspi_dl.bin` to a Windows folder first. USB flashing and CP UART0 serial logs are done on the Windows side; no USB passthrough into WSL is required.
+Alternatively copy `<project>.bin` to a Windows folder first. USB flashing and CP UART0 serial logs are done on the Windows side; no USB passthrough into WSL is required.
+
+#### 3.3.5 Name the firmware after the project
+
+By default the SDK names the final flash image `all_final_qspi_dl.bin`, which is easy to confuse when building several projects. To make it use the project name:
+
+1. Open `tools/build_tools/build_process/bk_sdk/bk_sdk_project.py`;
+2. Find the `do_qspi_dl_flash_package` call in `post_package()`;
+3. Replace the fixed output name with `f"{self.project_name}.bin"`:
+
+```python
+# Before
+do_qspi_dl_flash_package("all-app.bin", 0, 0, "all_final_qspi_dl.bin")
+
+# After: name the final flash image after the project
+final_firmware = f"{self.project_name}.bin"
+do_qspi_dl_flash_package("all-app.bin", 0, 0, final_firmware)
+```
+
+Rebuild and the output becomes:
+
+```text
+demo/<project>/build/bk7258/<project>/package/<project>.bin
+```
+
+For example, `Servo_dog` outputs `Servo_dog.bin` and `Voice_Recording1` outputs `Voice_Recording1.bin`. To restore the old name temporarily, change `final_firmware` back to `"all_final_qspi_dl.bin"`.
 
 ## 4. Creating a new project
 
@@ -347,7 +380,7 @@ make clean          # equals rm -rf ./build
 
 ```
 demo/<project>/build/bk7258/<project>/package/
-├── all_final_qspi_dl.bin   Full image (recommended for flashing)
+├── <project>.bin           Full image (recommended for flashing)
 ├── all-app.bin             Application image
 ├── app_pack.rbl            Package for OTA / upgrade
 └── build_summary.txt       Memory usage and image information
@@ -362,7 +395,7 @@ If `config` or the partition tables were modified, run `make clean` first so sta
 
 1. Connect the board over USB Type-C;
 2. Open **BKFIL / Beken flash tool** and select
-   `demo/<project>/build/bk7258/<project>/package/all_final_qspi_dl.bin`;
+   `demo/<project>/build/bk7258/<project>/package/<project>.bin`;
 3. Follow the tool to put the board into download mode and start flashing;
 4. Reset the board after flashing completes.
 

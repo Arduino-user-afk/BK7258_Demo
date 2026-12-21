@@ -35,8 +35,16 @@
 | `Ws2812_flash` | 12 颗 WS2812 灯带驱动，串口命令控制灯效 | P18 / PWM0 |
 | `I2C_0.96_OLED` | 0.96 寸 I2C OLED 显示（移植 STM32 显示库） | I2C1: SCL=P0, SDA=P1 |
 | `U8g2_menu` | U8g2 驱动 128×64 SSD1306，多级菜单 + 按键操作 | I2C1，GPIO17/16 |
+| `Servo_dog` | 四路舵机机器狗动作、OLED 表情、网页控制与角度偏差校准 | 舵机 P22~P25，OLED I2C1 |
+| `Voice_Recording1` | ES8311 麦克风录音并通过 SPI TF 卡保存 WAV 文件 | ES8311 I2C1/I2S，TF 卡 SPI1，按键 P17 |
+| `ES8311+NS4150B` | ES8311 麦克风采集 + NS4150B 功放播放环回测试 | I2C1，I2S |
+| `INMP441_Speaker` | INMP441 数字麦克风采集并实时经 MAX98357 播放 | I2S RX P40/P41/P42，I2S TX P6/P7/P9 |
+| `Bluetooth_Player` | 经典蓝牙 A2DP 音箱，SBC 解码后经 MAX98357 播放 | 蓝牙，I2S P6/P7/P9 |
+| `Bluetooth_Player2` | 经典蓝牙 A2DP 音箱，SBC 解码后经 ES8311 + NS4150B 播放 | 蓝牙，I2C1，I2S |
+| `Online_ASR` | ES8311/INMP441 采集 + VAD 整句上传 FunASR 在线识别 | I2C1/I2S 或 I2S RX |
+| `Local_ASR` | 本地离线语音识别工程（当前为最小入口） | — |
 
-每个工程的实现细节、串口命令和注意事项见 `demo/<工程名>/说明.md`。
+每个工程的实现细节、串口命令和注意事项见 `<工程名>/说明.md`。
 
 ## 3. 环境准备
 
@@ -162,7 +170,7 @@ make bk7258 -j8
 产物位于：
 
 ```text
-build/bk7258/Max98357_SD_MusicPlayer/package/all_final_qspi_dl.bin
+build/bk7258/Max98357_SD_MusicPlayer/package/Max98357_SD_MusicPlayer.bin
 ```
 
 #### 3.3.3 使用 VS Code 连接 WSL
@@ -185,10 +193,35 @@ code .
 WSL 内生成的固件可以在 Windows 烧录工具 BKFIL 中通过 UNC 路径访问：
 
 ```text
-\\wsl$\Ubuntu\home\<用户名>\shizhanpai_bk7258\bk_avdk_smp\demo\Max98357_SD_MusicPlayer\build\bk7258\Max98357_SD_MusicPlayer\package\all_final_qspi_dl.bin
+\\wsl$\Ubuntu\home\<用户名>\shizhanpai_bk7258\bk_avdk_smp\demo\Max98357_SD_MusicPlayer\build\bk7258\Max98357_SD_MusicPlayer\package\Max98357_SD_MusicPlayer.bin
 ```
 
-也可以把 `all_final_qspi_dl.bin` 复制到 Windows 目录后再选择。USB 烧录和 CP UART0 串口日志查看都在 Windows 侧进行，不需要把 USB 设备透传到 WSL。
+也可以把 `<工程名>.bin` 复制到 Windows 目录后再选择。USB 烧录和 CP UART0 串口日志查看都在 Windows 侧进行，不需要把 USB 设备透传到 WSL。
+
+#### 3.3.5 让固件名称和工程名称一致
+
+SDK 默认把最终烧录固件命名为固定的 `all_final_qspi_dl.bin`，多个工程同时编译时容易混淆。修改打包脚本即可让它按工程名输出：
+
+1. 打开 `tools/build_tools/build_process/bk_sdk/bk_sdk_project.py`；
+2. 找到 `post_package()` 中调用 `do_qspi_dl_flash_package` 的位置；
+3. 把固定的文件名改成 `f"{self.project_name}.bin"`：
+
+```python
+# 修改前
+do_qspi_dl_flash_package("all-app.bin", 0, 0, "all_final_qspi_dl.bin")
+
+# 修改后：最终烧录固件默认按工程名命名
+final_firmware = f"{self.project_name}.bin"
+do_qspi_dl_flash_package("all-app.bin", 0, 0, final_firmware)
+```
+
+修改后重新编译，产物会变成：
+
+```text
+demo/<工程名>/build/bk7258/<工程名>/package/<工程名>.bin
+```
+
+例如 `Servo_dog` 工程输出 `Servo_dog.bin`，`Voice_Recording1` 工程输出 `Voice_Recording1.bin`。如果只需要临时改回旧名字，把 `final_firmware` 改回 `"all_final_qspi_dl.bin"` 即可。
 
 ## 4. 新建一个工程
 
@@ -347,7 +380,7 @@ make clean          # 等价于 rm -rf ./build
 
 ```
 demo/<工程名>/build/bk7258/<工程名>/package/
-├── all_final_qspi_dl.bin   整包固件（推荐烧录用这个）
+├── <工程名>.bin            整包固件（推荐烧录用这个）
 ├── all-app.bin             应用整包
 ├── app_pack.rbl            OTA / 升级用的打包文件
 └── build_summary.txt       内存占用与镜像信息
@@ -362,7 +395,7 @@ demo/<工程名>/build/bk7258/<工程名>/package/
 
 1. 开发板通过 USB Type-C 连接电脑；
 2. 打开 **BKFIL / Beken 烧录工具**，选择
-   `demo/<工程名>/build/bk7258/<工程名>/package/all_final_qspi_dl.bin`；
+   `demo/<工程名>/build/bk7258/<工程名>/package/<工程名>.bin`；
 3. 按工具提示进入下载模式并开始烧录；
 4. 烧录完成后复位开发板。
 

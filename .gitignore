@@ -4,3 +4,4 @@ build/
 # 编辑器/系统文件
 .vscode/
 .DS_Store
+*:Zone.Identifier

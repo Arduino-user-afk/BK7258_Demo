@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>FunASR POST 测试</title>
+</head>
+<body>
+  <h3>FunASR POST 上传测试</h3>
+  <form action="http://127.0.0.1:8000/v1/audio/transcriptions" method="post" enctype="multipart/form-data">
+    <p>
+      音频文件：<input type="file" name="file" accept=".wav,.mp3,.flac,.ogg,.m4a,.webm" required>
+    </p>
+    <input type="hidden" name="model" value="sensevoice">
+    <input type="hidden" name="language" value="zh">
+    <input type="hidden" name="response_format" value="verbose_json">
+    <button type="submit">发送 POST 请求</button>
+  </form>
+  <p>点击后浏览器会直接显示接口返回的 JSON，例如：{"text": "前进"}</p>
+</body>
+</html>
