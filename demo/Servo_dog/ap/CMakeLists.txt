@@ -4,6 +4,8 @@ set(incs
     OLED
     Show_emotion
     Web
+    ASR
+    Audio_input/ap
 )
 set(srcs
     ap_main.c
@@ -16,6 +18,14 @@ set(srcs
     OLED/OLED_Data.c
     Show_emotion/emotion_config.c
     Web/Web_control.c
+    ASR/asr_net.c
+    ASR/pinyin_table.c
+    ASR/text_match.c
+    ASR/voice_control.c
+    ASR/vad.c
+    Audio_input/ap/mic.c
+    Audio_input/ap/es8311.c
+    Audio_input/ap/Inmp441.c
 )
 
 set(priv_req
@@ -28,6 +38,7 @@ set(priv_req
     bk_netif
     lwip_intf_v2_1
     easy_flash
+    utf8
 )
 
 armino_component_register(

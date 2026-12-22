@@ -6,12 +6,33 @@
 #include "os/os.h"
 #include "components/log.h" 
 #include "components/system.h"
+#include "armstar.h"
 
 // 控制变量：串口/网页任务修改，主循环按 Action_Mode 执行动作
 volatile uint16_t Action_Mode = 0;
 volatile uint16_t Action_Seq = 0;// 动作序列号，用于判断是否重复执行同一动作
 volatile uint16_t SpeedDelay = 200;
 volatile uint16_t SwingDelay = 6;
+
+/*
+ * Action_Mode/Action_Seq 相邻，位于同一条 32 字节 D-Cache 行。
+ * 网页/语音任务运行在 CPU1，主循环运行在 CPU0，两核缓存不自动同步：
+ * 写入后清理并失效该行，读取前也失效当前核缓存，确保命令能及时被主循环看到。
+ */
+static void sync_cache_line(const volatile void *addr)
+{
+	if (SCB->CLIDR & SCB_CLIDR_DC_Msk) {
+		uint32_t line = (uint32_t)addr & ~0x1FU;
+
+		SCB_CleanInvalidateDCache_by_Addr((uint32_t *)line, 32);
+	}
+}
+
+void action_ctrl_sync(void)
+{
+	sync_cache_line(&Action_Mode);
+	sync_cache_line(&Action_Seq);
+}
 
 /* 阻塞延时，单位 ms */
 static void Delay_ms(uint16_t ms)
@@ -124,6 +145,7 @@ void Action_Swing(void)//摇摆
 			Servo_Angle3(i + fix_3);
 			Servo_Angle4(180 - i + fix_4);   // 4 号舵机与 3 号对称安装
 			Delay_ms(SwingDelay);
+			action_ctrl_sync();
 			if(Action_Mode!=8)break;
 		}
 		for(uint8_t i=150;i>30;i--)
@@ -133,8 +155,10 @@ void Action_Swing(void)//摇摆
 			Servo_Angle3(i + fix_3);
 			Servo_Angle4(180 - i + fix_4);
 			Delay_ms(SwingDelay);
+			action_ctrl_sync();
 			if(Action_Mode!=8)break;
 		}
+		action_ctrl_sync();
 		if(Action_Mode!=8)break;
 	}
 }
@@ -182,6 +206,7 @@ static bool gait_to(int8_t p1, int8_t p2, int8_t p3, int8_t p4, uint16_t mode)
 		Servo_Angle3(angle[2] + fix_3);
 		Servo_Angle4(angle[3] + fix_4);
 		Delay_ms(10);   // 10ms 一步，SpeedDelay=200ms 时一共 20 步
+		action_ctrl_sync();
 		if (Action_Mode != mode)
 			return false;
 	}
@@ -235,18 +260,22 @@ void Action_Lrotation(void)//向左旋转
 		Servo_Angle1(135 + fix_1);
 		Servo_Angle4(135 + fix_4);   // 4 号镜像：180 - 45 = 135
 		Delay_ms(SpeedDelay);
+		action_ctrl_sync();
 		if(Action_Mode!=6)break;
 		Servo_Angle2(45 + fix_2);    // 2 号镜像：180 - 135 = 45
 		Servo_Angle3(45 + fix_3);
 		Delay_ms(SpeedDelay);
+		action_ctrl_sync();
 		if(Action_Mode!=6)break;
 		Servo_Angle1(90 + fix_1);
 		Servo_Angle4(90 + fix_4);
 		Delay_ms(SpeedDelay);
+		action_ctrl_sync();
 		if(Action_Mode!=6)break;
 		Servo_Angle2(90 + fix_2);
 		Servo_Angle3(90 + fix_3);
 		Delay_ms(SpeedDelay);
+		action_ctrl_sync();
 		if(Action_Mode!=6)break;
 	}
 }
@@ -258,18 +287,22 @@ void Action_Rrotation(void)//向右旋转
 		Servo_Angle1(45 + fix_1);
 		Servo_Angle4(45 + fix_4);    // 4 号镜像：180 - 135 = 45
 		Delay_ms(SpeedDelay);
+		action_ctrl_sync();
 		if(Action_Mode!=7)break;
 		Servo_Angle2(135 + fix_2);   // 2 号镜像：180 - 45 = 135
 		Servo_Angle3(135 + fix_3);
 		Delay_ms(SpeedDelay);
+		action_ctrl_sync();
 		if(Action_Mode!=7)break;
 		Servo_Angle1(90 + fix_1);
 		Servo_Angle4(90 + fix_4);
 		Delay_ms(SpeedDelay);
+		action_ctrl_sync();
 		if(Action_Mode!=7)break;
 		Servo_Angle2(90 + fix_2);
 		Servo_Angle3(90 + fix_3);
 		Delay_ms(SpeedDelay);
+		action_ctrl_sync();
 		if(Action_Mode!=7)break;
 	}
 }
@@ -291,6 +324,7 @@ void Action_Process(uint16_t mode)
 	// 每次新动作开始前同步偏差缓存并恢复输出，保证使用最新校准值
 	servo_calib_sync();
 	servo_resume();
+	action_ctrl_sync();
 	uint16_t seq = Action_Seq;
 
 	if (mode == 0) {
@@ -317,10 +351,12 @@ void Action_Process(uint16_t mode)
 	if (mode <= 3) {
 		for (uint8_t i = 0; i < 40; i++) {
 			rtos_delay_milliseconds(20);   // 20ms * 40 = 800ms
+			action_ctrl_sync();
 			if (Action_Mode != mode || Action_Seq != seq) {
 				return;
 			}
 		}
+		action_ctrl_sync();
 		if (Action_Mode == mode && Action_Seq == seq) {
 			servo_stop_all();
 		}
@@ -328,6 +364,7 @@ void Action_Process(uint16_t mode)
 	}
 
 	// 连续动作被新命令打断：如果新模式是停止，关闭 PWM；切换其他动作则由主循环继续
+	action_ctrl_sync();
 	if (Action_Mode == ACTION_MODE_STOP) {
 		servo_stop_all();
 	}

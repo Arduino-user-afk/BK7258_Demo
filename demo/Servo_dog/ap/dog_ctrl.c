@@ -61,6 +61,7 @@ bool dog_ctrl_set_action(uint32_t id, char *out, size_t out_size)
     Action_Mode = (uint16_t)id;
     Action_Seq++;
     Face_Mode = s_action_face[id];
+    action_ctrl_sync();
     Face_Config();
     if (out && out_size > 0) {
         snprintf(out, out_size, "OK action=%u (%s), face=%u (%s)",
@@ -92,6 +93,7 @@ bool dog_ctrl_stop(char *out, size_t out_size)
 {
     Action_Mode = ACTION_MODE_STOP;   // 主循环退出动作后关闭 PWM
     Action_Seq++;
+    action_ctrl_sync();
     dog_out(out, out_size, "OK action stopped");
     BK_LOGI(TAG, "action stopped\r\n");
     return true;
@@ -103,6 +105,7 @@ bool dog_ctrl_status(char *out, size_t out_size)
     char action[64];
 
     servo_calib_get(fix);
+    action_ctrl_sync();
     if (Action_Mode <= 8) {
         snprintf(action, sizeof(action), "action=%u (%s)",
                  (unsigned int)Action_Mode, s_action_names[Action_Mode]);
@@ -153,6 +156,7 @@ bool dog_ctrl_set_angles(const uint8_t angles[4], char *out, size_t out_size)
 
     // 先停掉当前动作，等动作函数退出后再写角度，避免被主循环覆盖
     Action_Mode = ACTION_MODE_IDLE;
+    action_ctrl_sync();
     rtos_delay_milliseconds(220);   // 覆盖 SpeedDelay=200ms 的最长一步
     servo_calib_sync();
     servo_resume();
@@ -189,6 +193,7 @@ bool dog_ctrl_set_fix(const int16_t fix[4], char *out, size_t out_size)
     }
 
     // 如果当前停在 set_angle 状态，立即用新偏差重新输出一次，方便网页直接看到修正效果
+    action_ctrl_sync();
     bool reapplied = (s_have_last_angles && Action_Mode == ACTION_MODE_IDLE);
     if (reapplied) {
         servo_calib_sync();
@@ -211,6 +216,7 @@ bool dog_ctrl_set_fix(const int16_t fix[4], char *out, size_t out_size)
 
 void dog_ctrl_get_state(uint16_t *action, uint16_t *face, int16_t fix[4])
 {
+    action_ctrl_sync();
     if (action)
         *action = Action_Mode;
     if (face)
@@ -349,12 +355,14 @@ bool dog_ctrl_exec(const char *cmd, char *out, size_t out_size)
                 // 交给主循环在当前动作退出后关闭 PWM，避免动作继续写角度时又自动恢复
                 Action_Mode = ACTION_MODE_STOP;
                 Action_Seq++;
+                action_ctrl_sync();
                 dog_out(out, out_size, "OK pwm off");
                 return true;
             }
             if (strcmp(tok3, "on") == 0) {
                 Action_Mode = ACTION_MODE_IDLE;
                 Action_Seq++;
+                action_ctrl_sync();
                 servo_resume();
                 dog_out(out, out_size, "OK pwm on");
                 return true;

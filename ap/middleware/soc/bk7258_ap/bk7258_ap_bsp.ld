@@ -481,14 +481,12 @@ SECTIONS
         . = ALIGN(4);
         __data_start__ = .;
 
-#ifdef CONFIG_GCOV
-        /* added in template for gcov: */
+        /* C++ 全局对象构造函数表，main 中调用 __init_array_start~__init_array_end */
         PROVIDE_HIDDEN (__init_array_start = .);
         KEEP (*(SORT(.init_array.*)))
         KEEP (*(.init_array*))
         PROVIDE_HIDDEN (__init_array_end = .);
         . = ALIGN(4);
-#endif
 
 #if (CONFIG_SOC_SMP)
         *(.dtcm)

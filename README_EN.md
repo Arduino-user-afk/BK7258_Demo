@@ -160,7 +160,7 @@ make bk7258 -j8
 Output:
 
 ```text
-build/bk7258/Max98357_SD_MusicPlayer/package/Max98357_SD_MusicPlayer.bin
+build/bk7258/Max98357_SD_MusicPlayer/package/all-app.bin
 ```
 
 #### 3.3.3 Connect VS Code to WSL
@@ -183,35 +183,10 @@ code .
 The firmware generated inside WSL can be selected directly in the BKFIL flash tool on Windows through the UNC path:
 
 ```text
-\\wsl$\Ubuntu\home\<user>\shizhanpai_bk7258\bk_avdk_smp\demo\Max98357_SD_MusicPlayer\build\bk7258\Max98357_SD_MusicPlayer\package\Max98357_SD_MusicPlayer.bin
+\\wsl$\Ubuntu\home\<user>\shizhanpai_bk7258\bk_avdk_smp\demo\Max98357_SD_MusicPlayer\build\bk7258\Max98357_SD_MusicPlayer\package\all-app.bin
 ```
 
-Alternatively copy `<project>.bin` to a Windows folder first. USB flashing and CP UART0 serial logs are done on the Windows side; no USB passthrough into WSL is required.
-
-#### 3.3.5 Name the firmware after the project
-
-By default the SDK names the final flash image `all_final_qspi_dl.bin`, which is easy to confuse when building several projects. To make it use the project name:
-
-1. Open `tools/build_tools/build_process/bk_sdk/bk_sdk_project.py`;
-2. Find the `do_qspi_dl_flash_package` call in `post_package()`;
-3. Replace the fixed output name with `f"{self.project_name}.bin"`:
-
-```python
-# Before
-do_qspi_dl_flash_package("all-app.bin", 0, 0, "all_final_qspi_dl.bin")
-
-# After: name the final flash image after the project
-final_firmware = f"{self.project_name}.bin"
-do_qspi_dl_flash_package("all-app.bin", 0, 0, final_firmware)
-```
-
-Rebuild and the output becomes:
-
-```text
-demo/<project>/build/bk7258/<project>/package/<project>.bin
-```
-
-For example, `Servo_dog` outputs `Servo_dog.bin` and `Voice_Recording1` outputs `Voice_Recording1.bin`. To restore the old name temporarily, change `final_firmware` back to `"all_final_qspi_dl.bin"`.
+Alternatively copy `all-app.bin` to a Windows folder first. USB flashing and CP UART0 serial logs are done on the Windows side; no USB passthrough into WSL is required.
 
 ## 4. Creating a new project
 
@@ -370,8 +345,7 @@ make clean          # equals rm -rf ./build
 
 ```
 demo/<project>/build/bk7258/<project>/package/
-├── <project>.bin           Full image (recommended for flashing)
-├── all-app.bin             Application image
+├── all-app.bin             Application image (use this for flashing)
 ├── app_pack.rbl            Package for OTA / upgrade
 └── build_summary.txt       Memory usage and image information
 ```
@@ -385,7 +359,7 @@ If `config` or the partition tables were modified, run `make clean` first so sta
 
 1. Connect the board over USB Type-C;
 2. Open **BKFIL / Beken flash tool** and select
-   `demo/<project>/build/bk7258/<project>/package/<project>.bin`;
+   `demo/<project>/build/bk7258/<project>/package/all-app.bin`;
 3. Follow the tool to put the board into download mode and start flashing;
 4. Reset the board after flashing completes.
 

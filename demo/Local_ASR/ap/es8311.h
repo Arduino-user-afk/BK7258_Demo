@@ -50,8 +50,9 @@ extern "C" {
 #define ES8311_MODE2_DAC_VOLUME_SETTING 0x9F    // 方式 2 DAC 数字音量约 -16dB
 
 #define ES8311_I2S_GROUP            I2S_GPIO_GROUP_0
-#define ES8311_TX_DMA_SIZE          8192    // TX 环形缓冲 8192 字节，16kHz/16bit 立体声约 128ms
-#define ES8311_RX_DMA_SIZE          4096    // RX 环形缓冲 4096 字节，16kHz/16bit 立体声约 64ms
+/* 推理期间可能无法及时读写 I2S，加大缓冲避免 RX 丢音频和 TX 欠载 */
+#define ES8311_TX_DMA_SIZE          16384   // TX 环形缓冲 16384 字节，16kHz/16bit 立体声约 256ms
+#define ES8311_RX_DMA_SIZE          24576   // RX 环形缓冲 24576 字节，16kHz/16bit 立体声约 384ms
 #define ES8311_TX_PREFILL_BYTES     2048    // 启动前预填 2048 字节静音（约 32ms），避免开头杂音
 
 /*

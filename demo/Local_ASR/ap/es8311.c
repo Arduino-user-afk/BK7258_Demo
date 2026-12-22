@@ -1,21 +1,10 @@
 /*
- * ES8311 + NS4150B 音频环回测试 —— 方式 1：MCU 软件中转回环
- *
- * 数据流：
- *   MIC -> ES8311 PGA/ADC -> DOUT(P8) -> BK7258 I2S RX -> MCU 软件缓冲
- *       -> BK7258 I2S TX -> DIN(P9) -> ES8311 DAC -> NS4150B -> 喇叭
- *
- * 本文件同时提供两种方式共用的底层能力：
- *   1. I2C1 读写 ES8311 寄存器（P42=SCL、P43=SDA）
- *   2. ES8311 基础工作参数初始化（16kHz/16bit/I2S/ADC+DAC 使能）
- *   3. BK7258 I2S group0 全双工收发（P6/P7/P8/P9/P28）
- *   4. 方式 1 的 MCU 转发处理函数 es8311_mode1_process()
- *
- * 方式 2（ES8311 内部 ADC->DAC 寄存器回环）放在 es8311_reg.c 中。
+ * ES8311 麦克风采集驱动（16kHz/16bit，I2C1 P42/P43，I2S group0 P6/P7/P8/P9/P28）。
+ * 本工程只使用 es8311_init()、es8311_i2s_read_mono() 和
+ * es8311_i2s_write_silence()；原有的方式 1 回环函数保留但不再调用。
  */
 
 #include "es8311.h"
-#include "dsp.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -605,9 +594,7 @@ bk_err_t es8311_mode1_enter(void)
         return ret;
     }
 
-    dsp_reset();    // 切换回方式 1 时清空旧的啸叫检测和滤波器状态
-
-    BK_LOGI(TAG, "mode_1 active: MIC->ES8311->I2S RX->MCU(AFC DSP)->I2S TX->ES8311->NS4150B\n");
+    BK_LOGI(TAG, "mode_1 active: MIC->ES8311->I2S RX->MCU->I2S TX->ES8311->NS4150B\n");
     return BK_OK;
 }
 
@@ -628,8 +615,6 @@ void es8311_mode1_process(void)
         if (frames == 0)
             break;
 
-        // 方式 1 的音频经过 MCU，可在这里做自适应陷波防啸叫和软限幅
-        dsp_process(s_mode1_pcm, frames);
         es8311_i2s_write_mono(s_mode1_pcm, frames);
     }
 }
@@ -666,8 +651,6 @@ bk_err_t es8311_init(void)
     ret = es8311_codec_init();
     if (ret != BK_OK)
         goto fail_i2c;
-
-    dsp_init(ES8311_SAMPLE_HZ);
 
     ret = es8311_i2s_init();
     if (ret != BK_OK)

@@ -16,6 +16,9 @@ extern volatile uint16_t Action_Seq;
 extern volatile uint16_t SpeedDelay;
 extern volatile uint16_t SwingDelay;
 
+/* 跨核读写 Action_Mode/Action_Seq 前同步 D-Cache，避免主循环读不到新命令 */
+void action_ctrl_sync(void);
+
 void Servo_Init(void);
 void Servo_Angle1(int Angle);//P24-左前
 void Servo_Angle2(int Angle);//P25-右前

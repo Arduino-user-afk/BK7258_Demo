@@ -160,7 +160,7 @@ make bk7258 -j8
 产物位于：
 
 ```text
-build/bk7258/Max98357_SD_MusicPlayer/package/Max98357_SD_MusicPlayer.bin
+build/bk7258/Max98357_SD_MusicPlayer/package/all-app.bin
 ```
 
 #### 3.3.3 使用 VS Code 连接 WSL
@@ -183,35 +183,10 @@ code .
 WSL 内生成的固件可以在 Windows 烧录工具 BKFIL 中通过 UNC 路径访问：
 
 ```text
-\\wsl$\Ubuntu\home\<用户名>\shizhanpai_bk7258\bk_avdk_smp\demo\Max98357_SD_MusicPlayer\build\bk7258\Max98357_SD_MusicPlayer\package\Max98357_SD_MusicPlayer.bin
+\\wsl$\Ubuntu\home\<用户名>\shizhanpai_bk7258\bk_avdk_smp\demo\Max98357_SD_MusicPlayer\build\bk7258\Max98357_SD_MusicPlayer\package\all-app.bin
 ```
 
-也可以把 `<工程名>.bin` 复制到 Windows 目录后再选择。USB 烧录和 CP UART0 串口日志查看都在 Windows 侧进行，不需要把 USB 设备透传到 WSL。
-
-#### 3.3.5 让固件名称和工程名称一致
-
-SDK 默认把最终烧录固件命名为固定的 `all_final_qspi_dl.bin`，多个工程同时编译时容易混淆。修改打包脚本即可让它按工程名输出：
-
-1. 打开 `tools/build_tools/build_process/bk_sdk/bk_sdk_project.py`；
-2. 找到 `post_package()` 中调用 `do_qspi_dl_flash_package` 的位置；
-3. 把固定的文件名改成 `f"{self.project_name}.bin"`：
-
-```python
-# 修改前
-do_qspi_dl_flash_package("all-app.bin", 0, 0, "all_final_qspi_dl.bin")
-
-# 修改后：最终烧录固件默认按工程名命名
-final_firmware = f"{self.project_name}.bin"
-do_qspi_dl_flash_package("all-app.bin", 0, 0, final_firmware)
-```
-
-修改后重新编译，产物会变成：
-
-```text
-demo/<工程名>/build/bk7258/<工程名>/package/<工程名>.bin
-```
-
-例如 `Servo_dog` 工程输出 `Servo_dog.bin`，`Voice_Recording1` 工程输出 `Voice_Recording1.bin`。如果只需要临时改回旧名字，把 `final_firmware` 改回 `"all_final_qspi_dl.bin"` 即可。
+也可以把 `all-app.bin` 复制到 Windows 目录后再选择。USB 烧录和 CP UART0 串口日志查看都在 Windows 侧进行，不需要把 USB 设备透传到 WSL。
 
 ## 4. 新建一个工程
 
@@ -370,8 +345,7 @@ make clean          # 等价于 rm -rf ./build
 
 ```
 demo/<工程名>/build/bk7258/<工程名>/package/
-├── <工程名>.bin            整包固件（推荐烧录用这个）
-├── all-app.bin             应用整包
+├── all-app.bin             应用固件（烧录用这个）
 ├── app_pack.rbl            OTA / 升级用的打包文件
 └── build_summary.txt       内存占用与镜像信息
 ```
@@ -385,7 +359,7 @@ demo/<工程名>/build/bk7258/<工程名>/package/
 
 1. 开发板通过 USB Type-C 连接电脑；
 2. 打开 **BKFIL / Beken 烧录工具**，选择
-   `demo/<工程名>/build/bk7258/<工程名>/package/<工程名>.bin`；
+   `demo/<工程名>/build/bk7258/<工程名>/package/all-app.bin`；
 3. 按工具提示进入下载模式并开始烧录；
 4. 烧录完成后复位开发板。
 
