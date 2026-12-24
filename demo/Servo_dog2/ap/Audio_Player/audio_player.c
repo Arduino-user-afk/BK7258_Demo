@@ -99,8 +99,8 @@ static uint8_t s_hourly_hour;
 static uint32_t s_rate = 44100;
 static uint8_t s_ch = 2;
 static int16_t s_pcm[PCM_MAX_SAMPLES];
-static uint32_t s_decode_frames;
 static uint32_t s_decode_errors;
+static volatile bool s_ready;
 
 static bool ensure_sd_mounted(void);
 
@@ -112,38 +112,77 @@ typedef struct {
     uint32_t start_ms;
 } hourly_download_t;
 
-static time_t x509_time_to_epoch(const mbedtls_x509_time *value)
+static int x509_time_compare(const mbedtls_x509_time *a, const mbedtls_x509_time *b)
 {
-    struct tm tm = {0};
+    const int av[] = {a->year, a->mon, a->day, a->hour, a->min, a->sec};
+    const int bv[] = {b->year, b->mon, b->day, b->hour, b->min, b->sec};
 
-    tm.tm_year = value->year - 1900;
-    tm.tm_mon = value->mon - 1;
-    tm.tm_mday = value->day;
-    tm.tm_hour = value->hour;
-    tm.tm_min = value->min;
-    tm.tm_sec = value->sec;
-    return mktime(&tm);
+    for (size_t i = 0; i < sizeof(av) / sizeof(av[0]); i++) {
+        if (av[i] != bv[i])
+            return av[i] < bv[i] ? -1 : 1;
+    }
+    return 0;
+}
+
+static bool x509_time_leap_year(int year)
+{
+    return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+}
+
+static uint8_t x509_time_days_in_month(int year, int month)
+{
+    static const uint8_t days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+
+    if (month == 2 && x509_time_leap_year(year))
+        return 29;
+    return days[month - 1];
+}
+
+static void x509_local_to_utc(mbedtls_x509_time *utc, const struct tm *local)
+{
+    utc->year = local->tm_year + 1900;
+    utc->mon = local->tm_mon + 1;
+    utc->day = local->tm_mday;
+    utc->hour = local->tm_hour;
+    utc->min = local->tm_min;
+    utc->sec = local->tm_sec;
+
+    // RTC uses UTC+8, but X.509 validity timestamps are UTC.
+    if (utc->hour < 8) {
+        utc->hour += 16;
+        if (--utc->day == 0) {
+            if (--utc->mon == 0) {
+                utc->mon = 12;
+                utc->year--;
+            }
+            utc->day = x509_time_days_in_month(utc->year, utc->mon);
+        }
+    } else {
+        utc->hour -= 8;
+    }
 }
 
 static bool hourly_peer_chain_time_valid(bk_http_client_handle_t client)
 {
     const mbedtls_x509_crt *cert;
-    time_t now;
     struct tm tm;
+    mbedtls_x509_time now;
 
     if (!client || !client->bk_ssl || !client->bk_ssl->tls)
         return false;
     cert = mbedtls_ssl_get_peer_cert(&client->bk_ssl->tls->ssl);
-    if (!cert || datetime_get(&tm) != 0)
+    if (!cert)
+        return false;
+    if (datetime_get(&tm) != 0)
         return false;
 
-    // NTP 写入 RTC 前固定加了 UTC+8，这里还原 UTC 以检查 X.509 有效期。
-    now = mktime(&tm) - 8 * 60 * 60;
-    for (; cert; cert = cert->next) {
-        time_t from = x509_time_to_epoch(&cert->valid_from);
-        time_t to = x509_time_to_epoch(&cert->valid_to);
+    x509_local_to_utc(&now, &tm);
 
-        if (from < 0 || to < from || now < from || now > to)
+    for (; cert; cert = cert->next) {
+        int from_cmp = x509_time_compare(&now, &cert->valid_from);
+        int to_cmp = x509_time_compare(&now, &cert->valid_to);
+
+        if (from_cmp < 0 || to_cmp > 0)
             return false;
     }
     return true;
@@ -155,7 +194,7 @@ static bk_err_t hourly_download_event(bk_http_client_event_t *evt)
 
     if (!download || download->failed)
         return BK_FAIL;
-    if ((uint32_t)(rtos_get_time() - download->start_ms) >= 15000U) {
+    if ((uint32_t)(rtos_get_time() - download->start_ms) >= 60000U) {
         download->failed = true;
         return BK_FAIL;
     }
@@ -193,7 +232,9 @@ static bool download_hourly_chime(uint8_t hour, char *path, size_t path_size)
     int status = 0;
     bk_err_t ret;
 
-    if (hour > 23 || !path || path_size == 0 || !ensure_sd_mounted())
+    if (hour > 23 || !path || path_size == 0)
+        return false;
+    if (!ensure_sd_mounted())
         return false;
     len = snprintf(url, sizeof(url), "https://cdn.xxhzm.cn/api/time/%02u.mp3", (unsigned int)hour);
     if (len < 0 || (size_t)len >= sizeof(url))
@@ -226,11 +267,16 @@ static bool download_hourly_chime(uint8_t hour, char *path, size_t path_size)
     } else {
         ret = bk_http_client_connect(client);
         // SDK 的 cert_pem 分支使用 VERIFY_OPTIONAL，发送 GET 前显式拒绝校验失败。
-        if (ret == BK_OK && (!client->bk_ssl || !client->bk_ssl->tls ||
-            mbedtls_ssl_get_verify_result(&client->bk_ssl->tls->ssl) != 0 ||
-            !hourly_peer_chain_time_valid(client))) {
-            BK_LOGE(TAG, "hourly chime TLS certificate rejected\r\n");
-            ret = BK_FAIL;
+        if (ret == BK_OK) {
+            uint32_t flags = UINT32_MAX;
+            bool valid = hourly_peer_chain_time_valid(client);
+
+            if (client->bk_ssl && client->bk_ssl->tls)
+                flags = mbedtls_ssl_get_verify_result(&client->bk_ssl->tls->ssl);
+            if (flags != 0 || !valid) {
+                BK_LOGE(TAG, "hourly chime TLS certificate rejected\r\n");
+                ret = BK_FAIL;
+            }
         }
         if (ret == BK_OK)
             ret = bk_http_client_perform(client);
@@ -250,8 +296,6 @@ static bool download_hourly_chime(uint8_t hour, char *path, size_t path_size)
     }
     sd_bus_unlock();
 
-    BK_LOGI(TAG, "hourly chime downloaded: hour=%02u bytes=%u\r\n",
-            (unsigned int)hour, (unsigned int)download.bytes);
     return true;
 }
 
@@ -308,6 +352,10 @@ static bool push_cmd(uint8_t type, uint32_t arg)
     state_lock();
     int next = (s_cmd_tail + 1) % (int)(sizeof(s_cmds) / sizeof(s_cmds[0]));
     if (next == s_cmd_head) {
+        if (type == CMD_HOURLY_CHIME) {
+            state_unlock();
+            return false;
+        }
         // 队列满时丢弃最旧命令，保证网页暂停/播放请求不会一直失败
         s_cmd_head = (s_cmd_head + 1) % (int)(sizeof(s_cmds) / sizeof(s_cmds[0]));
     }
@@ -778,7 +826,6 @@ static bool open_path(const char *path, uint32_t ratio)
     s_bytes_left = 0;
     s_i2s_open = false;
     s_start_ratio = ratio;
-    s_decode_frames = 0;
     s_decode_errors = 0;
 
     BK_LOGI(TAG, "play %s\r\n", path);
@@ -891,11 +938,6 @@ static int decode_frame(void)
 
         MP3FrameInfo info;
         MP3GetLastFrameInfo(s_dec, &info);
-        if (s_decode_frames == 0) {
-            BK_LOGI(TAG, "mp3 frame: version=%d layer=%d rate=%d chans=%d bitrate=%d\r\n",
-                    info.version, info.layer, info.samprate, info.nChans, info.bitrate);
-        }
-        s_decode_frames++;
         int chans = info.nChans > 0 ? info.nChans : 1;
         int frames = info.outputSamps / chans;
         if (frames <= 0 || info.samprate <= 0)
@@ -920,7 +962,8 @@ static int decode_frame(void)
             s_i2s_open = true;
         }
 
-        if (es8311_write_pcm(s_pcm, (uint32_t)frames, s_ch) < 0) {
+        int written = es8311_write_pcm(s_pcm, (uint32_t)frames, s_ch);
+        if (written != frames) {
             BK_LOGW(TAG, "pcm output failed, reopen i2s next frame\r\n");
             s_i2s_open = false;
             return 0;
@@ -1045,7 +1088,6 @@ static void handle_command(const cmd_t *cmd)
         state_lock();
         s_voice_id = (uint16_t)cmd->arg;
         s_voice_pending = true;
-        s_hourly_pending = false;
         if (s_playing && !s_paused)
             s_paused = true;   // 语音提示打断音乐，语音结束后音乐保持暂停，恢复表情界面
         state_unlock();
@@ -1055,7 +1097,6 @@ static void handle_command(const cmd_t *cmd)
         state_lock();
         s_hourly_hour = (uint8_t)cmd->arg;
         s_hourly_pending = true;
-        s_voice_pending = false;
         if (s_playing && !s_paused)
             s_paused = true;
         state_unlock();
@@ -1100,7 +1141,8 @@ static void player_task(void *arg)
         paused = s_paused;
         sel = s_selected;
         voice_pending = s_voice_pending;
-        hourly_pending = s_hourly_pending;
+        // 动作语音先播放，待播报时保留到语音结束，避免同轮处理命令时静默丢失。
+        hourly_pending = s_hourly_pending && !voice_pending && !s_voice_playing;
         hourly_hour = s_hourly_hour;
         voice_id = s_voice_id;
         if (voice_pending)
@@ -1146,8 +1188,6 @@ static void player_task(void *arg)
             if (downloaded && open_path(path, 0)) {
                 s_hourly_playing = true;
                 s_voice_playing = true;
-                BK_LOGI(TAG, "hourly voice play: %02u volume=%u/127\r\n",
-                        (unsigned int)hourly_hour, (unsigned int)playback_hw_volume());
             } else {
                 BK_LOGE(TAG, "hourly voice failed: %02u\r\n", (unsigned int)hourly_hour);
             }
@@ -1187,18 +1227,6 @@ static void player_task(void *arg)
             track_finished(false);
         else if (ret < 0)
             track_finished(true);
-
-        // 每 2 秒打印一次解码位置，用于对比实际播放速度
-        static uint32_t last_log_time;
-        uint32_t now = rtos_get_time();
-        if (now - last_log_time >= 2000) {
-            uint32_t pos;
-            state_lock();
-            pos = s_pos_ms;
-            state_unlock();
-            last_log_time = now;
-            BK_LOGI(TAG, "speed check: pos=%u ms\r\n", (unsigned int)pos);
-        }
     }
 }
 
@@ -1206,23 +1234,40 @@ static void player_task(void *arg)
 
 void audio_player_init(void)
 {
+    bk_err_t ret;
+
     if (s_lock)
         return;
 
     sd_bus_lock_init();
-    rtos_init_mutex(&s_lock);
+    ret = rtos_init_mutex(&s_lock);
+    if (ret != BK_OK) {
+        BK_LOGE(TAG, "player mutex init failed, ret=%d\r\n", ret);
+        s_lock = NULL;
+        return;
+    }
 
     // Helix 解码库通过 audio_osi 回调申请内存，必须在 MP3InitDecoder 前注册
-    bk_err_t ret = bk_audio_osi_funcs_init();
-    if (ret != BK_OK)
+    ret = bk_audio_osi_funcs_init();
+    if (ret != BK_OK) {
         BK_LOGE(TAG, "audio osi init failed, ret=%d\r\n", ret);
+        rtos_deinit_mutex(&s_lock);
+        s_lock = NULL;
+        return;
+    }
 
     audio_player_rescan();
     // 解码会持续访问 SD 卡和做 MP3 运算，固定到 CPU1，避免抢占 CPU0 的舵机定时器。
     ret = rtos_core1_create_thread(&s_task, BEKEN_DEFAULT_WORKER_PRIORITY,
                                    "music", player_task, 8192, NULL);
-    if (ret != BK_OK)
+    if (ret != BK_OK) {
         BK_LOGE(TAG, "create player task failed, ret=%d\r\n", ret);
+        rtos_deinit_mutex(&s_lock);
+        s_lock = NULL;
+        s_task = NULL;
+    } else {
+        s_ready = true;
+    }
 }
 
 bool audio_player_is_active(void)
@@ -1247,9 +1292,8 @@ bool audio_player_play(uint16_t id)
 
 bool audio_player_play_hourly_chime(uint8_t hour)
 {
-    if (!s_lock || hour > 23)
+    if (!s_lock || !s_ready || hour > 23)
         return false;
-    BK_LOGI(TAG, "hourly chime request: hour=%02u\r\n", (unsigned int)hour);
     return push_cmd(CMD_HOURLY_CHIME, hour);
 }
 

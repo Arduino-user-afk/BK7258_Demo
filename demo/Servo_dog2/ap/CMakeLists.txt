@@ -35,6 +35,20 @@ set(srcs
     UI/music_ui.c
 )
 
+# 复用 SDK 时间实现，但只由项目启动校时任务，避免非重入 NTP 被两个任务同时调用。
+if (NOT CONFIG_NTP_SYNC_RTC)
+    list(APPEND srcs
+        ${ARMINO_PATH}/components/app/time/time.c
+        ${ARMINO_PATH}/components/app/time/ntp.c
+    )
+endif()
+
+# 让 SDK 的 Mbed TLS 与项目代码使用相同结构定义，并保留服务器证书。
+if (COMMAND armino_build_set_property)
+    armino_build_set_property(COMPILE_DEFINITIONS
+        "-DMBEDTLS_SSL_KEEP_PEER_CERTIFICATE" APPEND)
+endif()
+
 set(priv_req
     driver
     bk_cli

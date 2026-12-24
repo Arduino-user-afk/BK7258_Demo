@@ -2,7 +2,7 @@
 #ifndef NTP_CLOCK_H
 #define NTP_CLOCK_H
 
-/* 启动时钟渲染任务和 NTP 同步任务 */
+/* 启动时钟渲染、NTP 同步和整点报时检查任务 */
 void ntp_clock_init(void);
 
 /* 绘制一帧时钟，Face_Mode=6 时由 Face_Config 或渲染任务调用 */
