@@ -93,6 +93,7 @@ static bool s_i2s_open;
 static bool s_voice_playing;      // 当前正在播放语音提示
 static bool s_voice_pending;      // 队列里有一条语音提示待播放
 static uint16_t s_voice_id;       // 待播放语音编号
+static volatile bool s_hourly_playing; // 当前是否为整点报时，单独使用 2 倍数字增益
 static bool s_hourly_pending;
 static uint8_t s_hourly_hour;
 static uint32_t s_rate = 44100;
@@ -279,6 +280,23 @@ static uint8_t web_to_hw_volume(uint8_t web)
     if (hw > ES8311_VOLUME_MAX)
         hw = ES8311_VOLUME_MAX;
     return (uint8_t)hw;
+}
+
+static uint8_t playback_hw_volume(void)
+{
+    uint8_t vol;
+
+    state_lock();
+    vol = s_vol;
+    state_unlock();
+    uint8_t hw = web_to_hw_volume(vol);
+
+    if (s_hourly_playing) {
+        uint16_t boosted = (uint16_t)hw * 2U;
+
+        hw = boosted > ES8311_VOLUME_MAX ? ES8311_VOLUME_MAX : (uint8_t)boosted;
+    }
+    return hw;
 }
 
 /* ---------- 命令队列 ---------- */
@@ -898,7 +916,7 @@ static int decode_frame(void)
                 continue;
             }
             // 语音提示和音乐统一使用网页音量，避免切换内容时音量突然变大。
-            es8311_set_volume(web_to_hw_volume(s_vol));
+            es8311_set_volume(playback_hw_volume());
             s_i2s_open = true;
         }
 
@@ -1096,6 +1114,7 @@ static void player_task(void *arg)
 
             close_track();
             s_voice_playing = false;
+            s_hourly_playing = false;
             if (find_voice_path(voice_id, path, sizeof(path))) {
                 if (open_path(path, 0)) {
                     s_voice_playing = true;
@@ -1111,12 +1130,24 @@ static void player_task(void *arg)
 
         if (hourly_pending) {
             char path[128];
+            bool downloaded = false;
 
             close_track();
             s_voice_playing = false;
-            if (download_hourly_chime(hourly_hour, path, sizeof(path)) && open_path(path, 0)) {
+            s_hourly_playing = false;
+            for (uint8_t attempt = 0; attempt < 3; attempt++) {
+                if (download_hourly_chime(hourly_hour, path, sizeof(path))) {
+                    downloaded = true;
+                    break;
+                }
+                if (attempt < 2)
+                    rtos_delay_milliseconds(1000);   // 网络瞬断时重试间隔 1s
+            }
+            if (downloaded && open_path(path, 0)) {
+                s_hourly_playing = true;
                 s_voice_playing = true;
-                BK_LOGI(TAG, "hourly voice play: %02u\r\n", (unsigned int)hourly_hour);
+                BK_LOGI(TAG, "hourly voice play: %02u volume=%u/127\r\n",
+                        (unsigned int)hourly_hour, (unsigned int)playback_hw_volume());
             } else {
                 BK_LOGE(TAG, "hourly voice failed: %02u\r\n", (unsigned int)hourly_hour);
             }
@@ -1128,6 +1159,7 @@ static void player_task(void *arg)
             if (ret == 2 || ret < 0) {
                 close_track();
                 s_voice_playing = false;
+                s_hourly_playing = false;
             }
             continue;
         }
@@ -1217,6 +1249,7 @@ bool audio_player_play_hourly_chime(uint8_t hour)
 {
     if (!s_lock || hour > 23)
         return false;
+    BK_LOGI(TAG, "hourly chime request: hour=%02u\r\n", (unsigned int)hour);
     return push_cmd(CMD_HOURLY_CHIME, hour);
 }
 
@@ -1291,7 +1324,7 @@ bool audio_player_set_volume(uint8_t level)
     state_lock();
     s_vol = level;
     state_unlock();
-    uint8_t hw = web_to_hw_volume(level);
+    uint8_t hw = playback_hw_volume();
     es8311_set_volume(hw);
     BK_LOGI(TAG, "volume %u%% -> hw %u/127\r\n", (unsigned int)level, (unsigned int)hw);
     return true;

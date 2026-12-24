@@ -48,6 +48,7 @@ static uint8_t s_snap;         // 1 表示下一次绘制直接对齐，不播�
 static uint8_t s_ip_visible;   // 1 表示当前处于 IP 显示的 5s 窗口内
 static uint8_t s_was_connected; // 上一次绘制时的 STA 连接状态
 static uint32_t s_last_chime_key = UINT32_MAX;
+static uint32_t s_last_hour_key = UINT32_MAX;
 
 /* 各位数字允许的最大值：时十位 2、时个位 0 点时为 3、分十位和秒十位 5、其余 9 */
 static uint8_t digit_max(uint8_t pos, uint8_t hour)
@@ -59,6 +60,53 @@ static uint8_t digit_max(uint8_t pos, uint8_t hour)
     if (pos == 2 || pos == 4)
         return 5;
     return 9;
+}
+
+static uint32_t clock_hour_key(const struct tm *tm)
+{
+    return (((uint32_t)(tm->tm_year + 1900) * 12U + (uint32_t)tm->tm_mon) * 31U +
+            (uint32_t)tm->tm_mday) * 24U + (uint32_t)tm->tm_hour;
+}
+
+/*
+ * 按小时键去重报时。任务可能因 NTP、WiFi 或其他调度延迟错过整点前几秒，
+ * 只要观察到时钟进入新小时，就在这一小时内补发一次，避免静默漏报。
+ */
+static void hourly_chime_check(void)
+{
+    struct tm tm = {0};
+    uint32_t key;
+    bool due = false;
+
+    if (!s_synced || !wifi_prov_is_connected(NULL, 0) || datetime_get(&tm) != 0)
+        return;
+
+    key = clock_hour_key(&tm);
+    if (s_last_hour_key == UINT32_MAX) {
+        s_last_hour_key = key;
+        // 首次校时若正好处于整点，仍然报这一小时。
+        due = (tm.tm_min == 0);
+    } else if (key != s_last_hour_key) {
+        // 只响应时钟向前进入新小时，避免 NTP 回拨时重复报时。
+        due = key > s_last_hour_key;
+        s_last_hour_key = key;
+    }
+
+    if (tm.tm_min == 0 && key != s_last_chime_key)
+        due = true;
+    if (!due || key == s_last_chime_key)
+        return;
+
+    if (audio_player_play_hourly_chime((uint8_t)tm.tm_hour)) {
+        s_last_chime_key = key;
+        BK_LOGI(TAG, "hourly chime queued: %04d-%02d-%02d %02u:%02u:%02u\r\n",
+                tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
+                (unsigned int)tm.tm_hour, (unsigned int)tm.tm_min,
+                (unsigned int)tm.tm_sec);
+    } else {
+        BK_LOGW(TAG, "hourly chime queue failed: hour=%02u\r\n",
+                (unsigned int)tm.tm_hour);
+    }
 }
 
 /* 把 6 位数字的滚动偏移向目标位置推进一像素；时间跳变时先对齐到目标前一位 */
@@ -262,20 +310,6 @@ static void ntp_sync_task(void *arg)
 
     (void)arg;
     while (1) {
-        struct tm tm = {0};
-
-        datetime_get(&tm);
-        if (s_synced && tm.tm_min == 0 && tm.tm_sec <= 4 && wifi_prov_is_connected(NULL, 0)) {
-            uint32_t day = ((uint32_t)(tm.tm_year + 1900) * 12U + (uint32_t)tm.tm_mon) * 31U +
-                           (uint32_t)tm.tm_mday;
-            uint32_t key = day * 24U + (uint32_t)tm.tm_hour;
-
-            if (key != s_last_chime_key && audio_player_play_hourly_chime((uint8_t)tm.tm_hour)) {
-                s_last_chime_key = key;
-                BK_LOGI(TAG, "hourly chime queued: %02u\r\n", (unsigned int)tm.tm_hour);
-            }
-        }
-
         if (wifi_prov_is_connected(NULL, 0)) {
             uint32_t now = rtos_get_time();
 
@@ -291,6 +325,9 @@ static void ntp_sync_task(void *arg)
                 }
             }
         }
+
+        // 放在 NTP 校时之后，首次联网校时落在整点时也不会错过报时。
+        hourly_chime_check();
         rtos_delay_milliseconds(1000);   // 每秒检查一次连接和同步周期
     }
 }
