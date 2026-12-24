@@ -27,11 +27,12 @@ void Servo_Angle4(int Angle);//P23-右后
 void Action_relaxed_getdowm(void);
 void Action_upright(void);
 void Action_getdowm(void);
-void Action_sit(void);
-void Action_Swing(void);
-void Action_advance(void);
-void Action_back(void);
-void Action_Lrotation(void);
-void Action_Rrotation(void);
+void Action_waving(void);//招手
+void Action_sit(void);//坐下
+void Action_Swing(void);//摇摆
+void Action_advance(void);//前进
+void Action_back(void);//后退
+void Action_Lrotation(void);//左转
+void Action_Rrotation(void);//右转
 void Action_Process(uint16_t mode);
 #endif

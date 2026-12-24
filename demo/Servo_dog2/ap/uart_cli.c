@@ -1,7 +1,7 @@
 /*
  * 机器狗串口调试命令（CP 调试串口需加 ap_cmd 前缀）：
- *   ap_cmd dog action <0~8>   选择动作并同步默认表情
- *   ap_cmd dog face <0~5>     切换表情
+ *   ap_cmd dog action <0~9>   选择动作并同步默认表情
+ *   ap_cmd dog face <0~6>     切换表情
  *   ap_cmd dog stop           停止当前动作
  *   ap_cmd dog status         查看动作、表情和校准偏差
  *   ap_cmd dog list           列出动作和表情编号
@@ -68,7 +68,7 @@ static void cli_fix(char *pcWriteBuffer, int xWriteBufferLen, int argc, char **a
 
 /* AP 侧命令名；从 CP 调试串口输入时由框架转发，需加 ap_cmd 前缀 */
 static const struct cli_command s_commands[] = {
-    {"dog", "action <0-8> | face <0-5> | stop | status | list", cli_dog},
+    {"dog", "action <0-9> | face <0-6> | stop | status | list", cli_dog},
     {"set_angle", "set four servo angles: set_angle <a1> <a2> <a3> <a4>", cli_set_angle},
     {"fix", "set servo fix offsets: fix <f1> <f2> <f3> <f4>", cli_fix},
 };

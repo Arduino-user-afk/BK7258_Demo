@@ -133,7 +133,31 @@ void Action_sit(void)//坐下
 	Servo_Angle3(20 + fix_3);
 	Servo_Angle4(160 + fix_4);
 }
+void Action_waving(void)//招手：支撑腿到位后循环挥动左前腿，直到停止或切换动作
+{
+	// 先摆好支撑姿态，避免挥手过程中其他舵机突然动作
+	Servo_Angle2(90 + fix_2);
+	Servo_Angle3(45 + fix_3);
+	Servo_Angle4(135 + fix_4);
+	Delay_ms(150);   // 等待支撑腿到位 150ms
 
+	while (Action_Mode == 9) {
+		for (int i = 0; i <= 45; i++) {
+			Servo_Angle1(i + fix_1);
+			Delay_ms(10);   // 每步 10ms，让舵机跟得上
+			action_ctrl_sync();
+			if (Action_Mode != 9)
+				return;
+		}
+		for (int i = 45; i >= 0; i--) {
+			Servo_Angle1(i + fix_1);
+			Delay_ms(10);
+			action_ctrl_sync();
+			if (Action_Mode != 9)
+				return;
+		}
+	}
+}
 void Action_Swing(void)//摇摆
 {
 	while(Action_Mode==8)
@@ -317,7 +341,7 @@ void Action_Process(uint16_t mode)
 		servo_stop_all();
 		return;
 	}
-	if (mode > 8) {
+	if (mode > 9) {
 		return;
 	}
 
@@ -345,6 +369,8 @@ void Action_Process(uint16_t mode)
 		Action_Rrotation();
 	} else if (mode == 8) {
 		Action_Swing();
+	} else if (mode == 9) {
+		Action_waving();
 	}
 
 	// 静态动作先保持 1500ms 让舵机到位，再关闭 PWM；等待期间有新命令则直接交给主循环

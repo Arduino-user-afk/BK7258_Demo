@@ -28,6 +28,7 @@ static const char *const s_action_names[] = {
     "Action_Lrotation",
     "Action_Rrotation",
     "Action_Swing",
+    "Action_waving",
 };
 
 static const char *const s_face_names[] = {
@@ -40,8 +41,8 @@ static const char *const s_face_names[] = {
     "Face_clock",
 };
 
-/* 动作 0~8 对应的默认表情 */
-static const uint8_t s_action_face[] = {0, 1, 5, 1, 2, 2, 2, 2, 4};
+/* 动作 0~9 对应的默认表情 */
+static const uint8_t s_action_face[] = {0, 1, 5, 1, 2, 2, 2, 2, 4, 2};
 
 /* 记录最近一次 set_angle 请求，保存 fix 后可立即重新输出以便观察校准效果 */
 static uint8_t s_last_angles[4];
@@ -121,8 +122,8 @@ static void dog_out(char *out, size_t out_size, const char *text)
 
 bool dog_ctrl_set_action(uint32_t id, char *out, size_t out_size)
 {
-    if (id > 8) {
-        dog_out(out, out_size, "ERR: action must be 0~8");
+    if (id > 9) {
+        dog_out(out, out_size, "ERR: action must be 0~9");
         return false;
     }
 
@@ -177,7 +178,7 @@ bool dog_ctrl_status(char *out, size_t out_size)
 
     servo_calib_get(fix);
     action_ctrl_sync();
-    if (Action_Mode <= 8) {
+    if (Action_Mode <= 9) {
         snprintf(action, sizeof(action), "action=%u (%s)",
                  (unsigned int)Action_Mode, s_action_names[Action_Mode]);
     } else {
@@ -448,8 +449,8 @@ bool dog_ctrl_exec(const char *cmd, char *out, size_t out_size)
         if (strcmp(tok2, "list") == 0)
             return dog_ctrl_list(out, out_size);
         if (!next_token(next, tok3, sizeof(tok3), &next) ||
-            !parse_u32(tok3, 8, &id)) {
-            dog_out(out, out_size, "ERR: usage dog action <0-8>|face <0-6>");
+            !parse_u32(tok3, 9, &id)) {
+            dog_out(out, out_size, "ERR: usage dog action <0-9>|face <0-6>");
             return false;
         }
         if (strcmp(tok2, "action") == 0)

@@ -5,8 +5,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* 动作编号 0~8 对应 ServoDog_config.c 的动作，9 表示停止，0xFF 表示无动作只回复语音 */
-#define TEXT_MATCH_STOP 9
+/* 动作编号 0~9 对应 ServoDog_config.c 的动作，0xFE 表示停止，0xFF 表示无动作只回复语音 */
+#define TEXT_MATCH_STOP 0xFE
 #define TEXT_MATCH_NONE 0xFF
 
 /*
