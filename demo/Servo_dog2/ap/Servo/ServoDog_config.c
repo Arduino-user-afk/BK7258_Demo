@@ -347,10 +347,10 @@ void Action_Process(uint16_t mode)
 		Action_Swing();
 	}
 
-	// 静态动作先保持 800ms 让舵机到位，再关闭 PWM；等待期间有新命令则直接交给主循环
+	// 静态动作先保持 1500ms 让舵机到位，再关闭 PWM；等待期间有新命令则直接交给主循环
 	if (mode <= 3) {
-		for (uint8_t i = 0; i < 40; i++) {
-			rtos_delay_milliseconds(20);   // 20ms * 40 = 800ms
+		for (uint8_t i = 0; i < 75; i++) {
+			rtos_delay_milliseconds(20);   // 20ms * 75 = 1500ms
 			action_ctrl_sync();
 			if (Action_Mode != mode || Action_Seq != seq) {
 				return;

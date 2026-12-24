@@ -15,6 +15,18 @@ bool dog_ctrl_list(char *out, size_t out_size);
 bool dog_ctrl_set_angles(const uint8_t angles[4], char *out, size_t out_size);
 bool dog_ctrl_set_fix(const int16_t fix[4], char *out, size_t out_size);
 
+/* 记录应用启动时间，供无操作超时恢复时钟界面使用 */
+void dog_ctrl_init(void);
+
+/* 获取最近一次机器狗控制操作的系统时间，单位 ms */
+uint32_t dog_ctrl_last_activity_ms(void);
+
+/* Action_Process 返回后按序号和模式确认动作结束 */
+void dog_ctrl_action_complete(uint16_t seq, uint16_t mode);
+
+/* 查询动作是否仍在执行 */
+bool dog_ctrl_action_active(void);
+
 /* 解析一行完整命令（dog action 4 / set_angle 90 90 90 90 / fix -1 -2 0 3 等） */
 bool dog_ctrl_exec(const char *cmd, char *out, size_t out_size);
 

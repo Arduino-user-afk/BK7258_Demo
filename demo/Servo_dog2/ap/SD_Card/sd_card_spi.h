@@ -50,6 +50,13 @@ bool sd_inserted(void);
 
 /* ---------- FATFS 挂载接口 ---------- */
 
+// 初始化 SD 卡总线互斥锁，可重复调用
+void sd_bus_lock_init(void);
+
+// 获取/释放 SD 卡总线锁，避免播放、扫描和字库读取同时访问 SPI
+void sd_bus_lock(void);
+void sd_bus_unlock(void);
+
 // 挂载 TF 卡 FAT 文件系统到 VFS 的 "/sd0"
 int sd_mount(void);
 

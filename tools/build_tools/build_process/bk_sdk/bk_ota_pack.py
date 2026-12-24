@@ -82,6 +82,8 @@ def handle_bootloader_bin(pack_dir: Path):
     ota_json = curr_project.project_build_parititons_dir / "bk_ota_partitions.json"
     part_bytes = serialize_partitions_table(ota_json)
     shutil.copy(origin_bootloader_path, pack_bootloader_path)
+    # 源文件为只读时 copy 会保留只读权限，追加分区表前先恢复可写
+    pack_bootloader_path.chmod(0o644)
     with pack_bootloader_path.open("ab") as f:
         pos = f.tell()
         if pos % 32 != 0:

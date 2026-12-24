@@ -40,6 +40,11 @@ extern const uint8_t Face_mania[];
 extern const uint8_t Face_sleep[];
 extern const uint8_t Face_stare[];
 extern const uint8_t Face_very_happy[];
+
+/* 时钟位图声明：大数字 20x24、小数字 14x16、冒号 4x24，均为页式排列 */
+extern const uint8_t Scroll_Digit_BMP[][20];
+extern const uint8_t Scroll_Digit_Small_BMP[][14];
+extern const uint8_t Colon_BMP[][4];
 /*按照上面的格式，在这个位置加入新的图像数据声明*/
 //...
 

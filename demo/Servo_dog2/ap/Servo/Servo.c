@@ -93,6 +93,21 @@ static void servo_unlock(uint32_t flags)
     rtos_enable_int(flags);
 }
 
+static uint32_t servo_write_seq_get(void)
+{
+    uint32_t flags = servo_lock();
+    uint32_t seq = s_write_seq;
+    servo_unlock(flags);
+    return seq;
+}
+
+static void servo_write_seq_advance(void)
+{
+    uint32_t flags = servo_lock();
+    s_write_seq++;
+    servo_unlock(flags);
+}
+
 // 查表把引脚换成通道号，引脚不在映射表里时返回 -1
 static int servo_find_channel(gpio_id_t pin)
 {
@@ -111,6 +126,16 @@ static bool servo_any_active(void)
         if (s_owner[i] != NULL) {
             return true;
         }
+    }
+    return false;
+}
+
+/* 调用者已持有 s_lock 时判断是否仍有 GPIO 处于高电平脉冲。 */
+static bool servo_any_high_locked(void)
+{
+    for (uint8_t i = 0; i < SERVO_MAX_CHANNELS; i++) {
+        if (s_owner[i] != NULL && s_left[i] != 0)
+            return true;
     }
     return false;
 }
@@ -276,19 +301,66 @@ static bk_err_t servo_hw_write(servo_t *servo)
  * 停止所有通道输出：引脚拉低、关闭定时器，但保留通道占用关系。
  * 下一次写角度会自动调用 servo_resume 重新输出。
  */
-bk_err_t servo_stop_all(void)
+static bk_err_t servo_stop_all_internal(bool check_seq, uint32_t expected_seq)
 {
     if (s_mode == SERVO_HW) {
+        uint32_t flags = servo_lock();
+        if (check_seq && s_write_seq != expected_seq) {
+            servo_unlock(flags);
+            return BK_OK;
+        }
         for (uint8_t i = 0; i < SERVO_MAX_CHANNELS; i++) {
             if (s_owner[i] != NULL) {
                 bk_pwm_stop((pwm_chan_t)i);
             }
         }
         s_hw_paused = true;
+        servo_unlock(flags);
         return BK_OK;
     }
 
+    /*
+     * 不在脉冲高电平期间强行拉低 GPIO。否则停止动作的瞬间会产生一个
+     * 异常窄脉冲，舵机可能突然跳到错误角度。通常几毫秒内即可等到所有
+     * 通道自然变低，25ms 上限只用于定时器异常时的保护。
+     */
+    for (uint8_t i = 0; i < 25; i++) {
+        uint32_t flags = servo_lock();
+        if (check_seq && s_write_seq != expected_seq) {
+            servo_unlock(flags);
+            return BK_OK;
+        }
+        bool started = s_started;
+        bool high = servo_any_high_locked();
+
+        if (!started || !high) {
+            for (uint8_t j = 0; j < SERVO_MAX_CHANNELS; j++) {
+                if (s_owner[j] != NULL) {
+                    s_left[j] = 0;
+                    gpio_ll_set_output_value(s_gpio, s_pin[j], 0);
+                }
+            }
+            s_started = false;
+            if (!started) {
+                servo_unlock(flags);
+                return BK_OK;
+            }
+            bk_err_t ret = bk_timer_stop(SERVO_TIMER_ID);
+            if (ret == BK_OK)
+                ret = bk_timer_cancel(SERVO_TIMER_ID);
+            servo_unlock(flags);
+            return ret;
+        }
+        servo_unlock(flags);
+        rtos_delay_milliseconds(1);   // 等当前高电平脉冲结束 1ms
+    }
+
+    /* 定时器异常时仍需关闭输出，避免动作线程永久阻塞。 */
     uint32_t flags = servo_lock();
+    if (check_seq && s_write_seq != expected_seq) {
+        servo_unlock(flags);
+        return BK_OK;
+    }
     for (uint8_t i = 0; i < SERVO_MAX_CHANNELS; i++) {
         if (s_owner[i] != NULL) {
             s_left[i] = 0;
@@ -297,16 +369,20 @@ bk_err_t servo_stop_all(void)
     }
     bool was_started = s_started;
     s_started = false;
-    servo_unlock(flags);
-
     if (!was_started) {
+        servo_unlock(flags);
         return BK_OK;
     }
     bk_err_t ret = bk_timer_stop(SERVO_TIMER_ID);
-    if (ret == BK_OK) {
+    if (ret == BK_OK)
         ret = bk_timer_cancel(SERVO_TIMER_ID);
-    }
+    servo_unlock(flags);
     return ret;
+}
+
+bk_err_t servo_stop_all(void)
+{
+    return servo_stop_all_internal(false, 0);
 }
 
 /*
@@ -315,7 +391,7 @@ bk_err_t servo_stop_all(void)
  */
 bk_err_t servo_resume(void)
 {
-    s_write_seq++;
+    servo_write_seq_advance();
     if (s_mode == SERVO_HW) {
         for (uint8_t i = 0; i < SERVO_MAX_CHANNELS; i++) {
             if (s_owner[i] != NULL) {
@@ -335,21 +411,21 @@ bk_err_t servo_resume(void)
 /*
  * 等待舵机到位后关闭 PWM。
  * 等待期间如果有新的角度写入或恢复输出，则放弃本次关闭，交给新指令处理。
- * hold_ms 单位 ms，建议 800ms 覆盖 180 度行程。
+ * hold_ms 单位 ms，建议 1500ms 覆盖 180 度行程。
  */
 void servo_hold_then_stop(uint32_t hold_ms)
 {
-    uint32_t seq = s_write_seq;
+    uint32_t seq = servo_write_seq_get();
 
     while (hold_ms > 0) {
         uint32_t step = (hold_ms > 20) ? 20 : hold_ms;
         rtos_delay_milliseconds(step);
         hold_ms -= step;
-        if (s_write_seq != seq) {
+        if (servo_write_seq_get() != seq) {
             return;
         }
     }
-    servo_stop_all();
+    servo_stop_all_internal(true, seq);
 }
 
 /* ---------- 对外接口 ---------- */
@@ -585,7 +661,7 @@ bk_err_t servo_write_microseconds(servo_t *servo, int pulse_us)
         return BK_OK;
     }
     servo->pulse_us = (uint32_t)pulse_us;
-    s_write_seq++;
+    servo_write_seq_advance();
 
     if (!servo->active) {
         return BK_OK;

@@ -1,6 +1,6 @@
 /*
- * Servo_dog 入口：初始化舵机、OLED 表情、串口命令、网页控制和语音控制。
- * 蓝牙暂不接入。
+ * Servo_dog 入口：初始化舵机、OLED 表情/时钟、串口命令和网页控制。
+ * 网页内支持语音文字输入和 WiFi 配网，NTP 时钟通过 STA 联网同步。
  */
 #include "bk_private/bk_init.h"
 
@@ -13,7 +13,11 @@
 #include "emotion_config.h"
 #include "uart_cli.h"
 #include "Web_control.h"
-#include "voice_control.h"
+#include "ntp_clock.h"
+#include "audio_player.h"
+#include "spectrum.h"
+#include "music_ui.h"
+#include "dog_ctrl.h"
 
 #define TAG "servo_dog"
 
@@ -22,18 +26,20 @@ int main(void)
     bk_init();
     BK_LOGI(TAG, "Servo_dog start\r\n");
 
+    dog_ctrl_init();
     servo_calib_init();
+    // 确认四路 fix 已同步到当前核心，避免首次上电姿态用到旧缓存
+    servo_calib_sync();
     uart_cli_init();
-
-    // 初始化舵机、OLED，默认 Face_Mode=0 显示睡觉表情
+    spectrum_init();
+    audio_player_init();
     Servo_Init();
     Face_Config();
+    music_ui_init();
 
-    // 启动 bk7258_web 热点和网页控制（动作、表情、set_angle、fix 校准、终端）
+    // 启动 bk7258_web 热点配网和网页控制（动作、表情、语音文字输入、时钟、校准、终端）
     web_control_init();
-
-    // 启动语音控制：WiFi STA 连接 FunASR，麦克风识别词条后触发对应动作
-    voice_control_init();
+    ntp_clock_init();
 
     // 动作命令由 Action_Seq 触发，允许重复选择同一动作；动作到位后自动关闭 PWM
     // 上电默认动作也走同一流程，到位后关闭 PWM，联网前后都不持续抖动
@@ -48,7 +54,9 @@ int main(void)
             continue;
         }
         last_seq = seq;
-        Action_Process(Action_Mode);
+        uint16_t mode = Action_Mode;
+        Action_Process(mode);
+        dog_ctrl_action_complete(seq, mode);
     }
 
     return 0;

@@ -78,7 +78,7 @@ CONFIG_NO_HOSTED=y
 # CONFIG_FTPD_UPGRADE is not set
 CONFIG_OTA_HTTP=y
 # CONFIG_OTA_TFTP is not set
-# CONFIG_NTP_SYNC_RTC is not set
+CONFIG_NTP_SYNC_RTC=y
 # CONFIG_SECURITY_OTA is not set
 CONFIG_NTP_SYNC_RTC_TASK_STACK_SIZE=3072
 # CONFIG_FTP_SERVER is not set
@@ -124,6 +124,222 @@ CONFIG_AUD_PARAM_CTRL=y
 #
 # Adk
 #
+CONFIG_ADK=y
+
+#
+# Audio_pipeline
+#
+# CONFIG_ADK_USE_SRAM is not set
+CONFIG_ADK_USE_PSRAM=y
+CONFIG_ADK_BIND_TASK_TO_CORE=y
+# CONFIG_ADK_AUTO_TEST is not set
+# end of Audio_pipeline
+
+#
+# Audio_algorithms
+#
+
+#
+# Aec_algorithm
+#
+# CONFIG_ADK_AEC_ALGORITHM is not set
+# end of Aec_algorithm
+
+#
+# Aec_algorithm V3
+#
+# CONFIG_ADK_AEC_V3_ALGORITHM is not set
+# end of Aec_algorithm V3
+
+#
+# Agc_algorithm
+#
+# CONFIG_ADK_AGC_ALGORITHM is not set
+# end of Agc_algorithm
+
+#
+# EQ_algorithm
+#
+# CONFIG_ADK_EQ_ALGORITHM is not set
+# end of EQ_algorithm
+
+#
+# Mix_algorithm
+#
+# CONFIG_ADK_MIX_ALGORITHM is not set
+# end of Mix_algorithm
+
+#
+# Rsp_algorithm
+#
+# CONFIG_ADK_RSP_ALGORITHM is not set
+# end of Rsp_algorithm
+# end of Audio_algorithms
+
+#
+# Audio_decoders
+#
+
+#
+# AAC_decoder
+#
+# CONFIG_ADK_AAC_DECODER is not set
+# end of AAC_decoder
+
+#
+# G711_decoder
+#
+# CONFIG_ADK_G711_DECODER is not set
+# end of G711_decoder
+
+#
+# G722_decoder
+#
+# CONFIG_ADK_G722_DECODER is not set
+# end of G722_decoder
+
+#
+# MP3_decoder
+#
+# CONFIG_ADK_MP3_DECODER is not set
+# end of MP3_decoder
+
+#
+# Opus_decoder
+#
+# CONFIG_ADK_OPUS_DECODER is not set
+# end of Opus_decoder
+
+#
+# SBC_decoder
+#
+# CONFIG_ADK_SBC_DECODER is not set
+# end of SBC_decoder
+
+#
+# Wav_decoder
+#
+# CONFIG_ADK_WAV_DECODER is not set
+# end of Wav_decoder
+# end of Audio_decoders
+
+#
+# Audio_encoders
+#
+
+#
+# AAC_encoder
+#
+# CONFIG_ADK_AAC_ENCODER is not set
+# end of AAC_encoder
+
+#
+# G711_encoder
+#
+# CONFIG_ADK_G711_ENCODER is not set
+# end of G711_encoder
+
+#
+# G722_encoder
+#
+# CONFIG_ADK_G722_ENCODER is not set
+# end of G722_encoder
+
+#
+# Opus_encoder
+#
+# CONFIG_ADK_OPUS_ENCODER is not set
+# end of Opus_encoder
+
+#
+# Sbc_encoder
+#
+# CONFIG_ADK_SBC_ENCODER is not set
+# end of Sbc_encoder
+# end of Audio_encoders
+
+#
+# Audio_streams
+#
+
+#
+# Array_stream
+#
+# CONFIG_ADK_ARRAY_STREAM is not set
+# end of Array_stream
+
+#
+# Frame_array_stream
+#
+# CONFIG_ADK_FRAME_ARRAY_STREAM is not set
+# end of Frame_array_stream
+
+#
+# Onboard_dual_dmic_stream
+#
+# end of Onboard_dual_dmic_stream
+
+#
+# Onboard_mic_stream
+#
+# CONFIG_ADK_ONBOARD_MIC_STREAM is not set
+# end of Onboard_mic_stream
+
+#
+# Onboard_speaker_stream
+#
+# CONFIG_ADK_ONBOARD_SPEAKER_STREAM is not set
+# end of Onboard_speaker_stream
+
+#
+# Raw_stream
+#
+CONFIG_ADK_RAW_STREAM=y
+# CONFIG_ADK_RAW_STREAM_TEST is not set
+# end of Raw_stream
+
+#
+# Uac_mic_stream
+#
+# CONFIG_ADK_UAC_MIC_STREAM is not set
+# end of Uac_mic_stream
+
+#
+# Uac_speaker_stream
+#
+# CONFIG_ADK_UAC_SPEAKER_STREAM is not set
+# end of Uac_speaker_stream
+
+#
+# Uart_stream
+#
+# CONFIG_ADK_UART_STREAM is not set
+# end of Uart_stream
+
+#
+# Vfs_stream
+#
+# CONFIG_ADK_VFS_STREAM is not set
+# end of Vfs_stream
+
+#
+# I2s_stream
+#
+CONFIG_ADK_I2S_STREAM=y
+# CONFIG_ADK_I2S_STREAM_SUPPORT_MULTIPLE_SOURCE is not set
+# end of I2s_stream
+# end of Audio_streams
+
+#
+# Audio_utils
+#
+CONFIG_ADK_UTILS=y
+CONFIG_ADK_UART_UTIL=y
+CONFIG_ADK_COUNT_UTIL=y
+CONFIG_ADK_VFS_UTIL=y
+CONFIG_ADK_DEBUG_DUMP_UTIL=y
+# CONFIG_ADK_DEBUG_DUMP_DATA_TYPE_EXTENSION is not set
+# end of Audio_utils
 # end of Adk
 
 #
@@ -141,17 +357,10 @@ CONFIG_AUD_PARAM_CTRL=y
 #
 # Bk_ble
 #
-CONFIG_BLUETOOTH_AP=y
-CONFIG_BLUETOOTH_HOST_ONLY=y
-# CONFIG_BT is not set
-CONFIG_BLE=y
-CONFIG_BLUETOOTH_AUTO_ENABLE=y
-# CONFIG_BLUETOOTH_MULTI_CONTROLLER is not set
-# CONFIG_BLUETOOTH_RELEASE_CODESIZE is not set
+# CONFIG_BLUETOOTH_AP is not set
 # CONFIG_BLUETOOTH_BLE_SLAVE_ONLY is not set
 # CONFIG_BLUETOOTH_BLE_SLAVE_OBSERVER is not set
 CONFIG_BLUETOOTH_BLE_DISCOVER_AUTO=y
-CONFIG_BLUETOOTH_SUPPORT_IPC=y
 # end of Bk_ble
 
 #
@@ -259,7 +468,7 @@ CONFIG_EVENT_TASK_STACK_SIZE=3072
 #
 # Https
 #
-# CONFIG_HTTPS is not set
+CONFIG_HTTPS=y
 # end of Https
 
 #
@@ -386,6 +595,11 @@ CONFIG_LCD_ST7796S=y
 # end of bk peripheral
 
 #
+# Bk_player_service
+#
+# end of Bk_player_service
+
+#
 # PM
 #
 # CONFIG_PM_ENABLE is not set
@@ -404,7 +618,7 @@ CONFIG_CUSTOMIZE_HEAP_SIZE=163840
 #
 CONFIG_FREERTOS=y
 CONFIG_FREERTOS_FPU_ENABLE=y
-# CONFIG_FREERTOS_USE_QUEUE_SETS is not set
+CONFIG_FREERTOS_USE_QUEUE_SETS=y
 # CONFIG_MEM_MGMT is not set
 # CONFIG_FREERTOS_V9 is not set
 # CONFIG_FREERTOS_V10 is not set
@@ -743,7 +957,7 @@ CONFIG_EASY_FLASH_V4=y
 #
 CONFIG_FATFS=y
 CONFIG_FATFS_SDCARD=y
-# CONFIG_FATFS_SDCARD_SPI is not set
+CONFIG_FATFS_SDCARD_SPI=y
 # CONFIG_FATFS_SPI_0_FLASH is not set
 # CONFIG_FATFS_SPI_1_FLASH is not set
 # CONFIG_FATFS_QSPI_0_FLASH is not set
@@ -947,7 +1161,7 @@ CONFIG_PSA_MBEDTLS=y
 # PSA Mbedtls Options
 #
 # CONFIG_PSA_MBEDTLS_TEST is not set
-CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN=4096
+CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN=8192
 CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN=4096
 CONFIG_TE200_ENTROPY=y
 # CONFIG_TRUSTENGINE_TEST is not set
@@ -1204,8 +1418,8 @@ CONFIG_LDO3V3_CTRL_GPIO=13
 # CONFIG_GPIO_API_TEST is not set
 CONFIG_SIM_I2C0_SDA_GPIO=1
 CONFIG_SIM_I2C0_SCL_GPIO=0
-CONFIG_SIM_I2C1_SDA_GPIO=5
-CONFIG_SIM_I2C1_SCL_GPIO=8
+CONFIG_SIM_I2C1_SDA_GPIO=43
+CONFIG_SIM_I2C1_SCL_GPIO=42
 # end of GPIO
 
 #
@@ -1301,7 +1515,7 @@ CONFIG_I2S=y
 #
 CONFIG_I2C=y
 CONFIG_I2C_SUPPORT_ID_BITS=2
-# CONFIG_SIM_I2C is not set
+CONFIG_SIM_I2C=y
 # CONFIG_I2C_PM_CB_SUPPORT is not set
 CONFIG_SIM_I2C_HW_BOARD_V3=y
 # CONFIG_I2C_API_TEST is not set

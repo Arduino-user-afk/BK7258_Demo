@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>语音文字输入测试- BK7258 </title>
+<style>
+*{box-sizing:border-box}
+body{
+  font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  margin:0;padding:20px;background:#faf8f3;color:#1a1a1a;
+  min-height:100vh;
+}
+
+/* 标题行：左标题，右模式开关 */
+.title-row{
+  display:flex;align-items:center;justify-content:space-between;
+  border-bottom:2px solid #1a1a1a;padding-bottom:8px;margin-bottom:16px;
+}
+h2{font-size:18px;margin:0;font-weight:600}
+
+.mode-box{display:flex;align-items:center;gap:8px;font-size:13px;color:#333}
+.switch{position:relative;display:inline-block;width:42px;height:22px}
+.switch input{opacity:0;width:0;height:0}
+.slider{
+  position:absolute;cursor:pointer;inset:0;
+  background:#c9c9c9;border-radius:22px;transition:.2s;
+}
+.slider:before{
+  position:absolute;content:"";height:16px;width:16px;
+  left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.2s;
+}
+.switch input:checked + .slider{background:#6a4a9a}
+.switch input:checked + .slider:before{transform:translateX(20px)}
+
+input#voiceInput{
+  width:100%;padding:18px 16px;font-size:18px;
+  border:2px solid #1a1a1a;border-radius:8px;
+  background:#fff;color:#1a1a1a;text-align:center;
+  outline:none;
+}
+input#voiceInput:focus{border-color:#6a4a9a;box-shadow:0 0 0 3px rgba(106,74,154,.15)}
+
+/* 发送按钮保持原位置和原尺寸，仅手动模式显示 */
+.send-btn{
+  width:100%;padding:14px;margin-top:10px;
+  border:2px solid #6a4a9a;border-radius:8px;
+  background:#6a4a9a;color:#fff;
+  font-size:16px;font-weight:600;cursor:pointer;
+  display:none;
+}
+.send-btn:active{background:#5a3a8a;border-color:#5a3a8a}
+
+.tip{font-size:13px;color:#666;margin-top:10px;text-align:center;line-height:1.6}
+#status{
+  text-align:center;font-size:14px;margin-top:14px;
+  padding:8px;border-radius:6px;background:#dff3e4;color:#2e7d4f;
+}
+#status.err{background:#fbe3e3;color:#b33a3a}
+</style>
+</head>
+<body>
+
+<div class="title-row">
+  <h2>语音文本输入</h2>
+  <div class="mode-box">
+    <span id="modeLabel">自动</span>
+    <label class="switch">
+      <input type="checkbox" id="autoSend" checked>
+      <span class="slider"></span>
+    </label>
+  </div>
+</div>
+
+<input id="voiceInput" type="text"
+       placeholder="点这里，再用键盘上的语音键说话"
+       autocomplete="off" autocorrect="off"
+       autocapitalize="off" spellcheck="false">
+
+<button id="btnSend" class="send-btn">发送指令</button>
+
+<div class="tip" id="tipText">点击输入框 → 手机键盘弹出 → 点键盘上的麦克风 → 说出指令（如“左转”）</div>
+<div id="status">等待语音输入...</div>
+
+<script>
+const input = document.getElementById('voiceInput');
+const statusEl = document.getElementById('status');
+const autoSend = document.getElementById('autoSend');
+const btnSend = document.getElementById('btnSend');
+const modeLabel = document.getElementById('modeLabel');
+const tipText = document.getElementById('tipText');
+
+const DEBOUNCE_MS = 800;   // 停顿 800ms 没有新输入，认为一句话结束
+let debounceTimer = null;
+let lastSent = '';
+
+function updateMode() {
+    const isAuto = autoSend.checked;
+    clearTimeout(debounceTimer);
+    btnSend.style.display = isAuto ? 'none' : 'block';
+    modeLabel.textContent = isAuto ? '自动发送' : '手动发送';
+    tipText.textContent = isAuto
+        ? '点击输入框 → 键盘麦克风说话 → 说完自动发送'
+        : '点击输入框 → 键盘麦克风说话 → 说完点下方“发送指令”';
+}
+autoSend.addEventListener('change', updateMode);
+updateMode();
+
+input.addEventListener('input', function () {
+    clearTimeout(debounceTimer);
+    if (!autoSend.checked) return;
+    const text = input.value.trim();
+    if (!text) return;
+    debounceTimer = setTimeout(() => {
+        if (text === lastSent) return;
+        sendCommand(text);
+    }, DEBOUNCE_MS);
+});
+
+input.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    clearTimeout(debounceTimer);
+    const text = input.value.trim();
+    if (!text) return;
+    if (autoSend.checked && text === lastSent) return;
+    sendCommand(text);
+});
+
+btnSend.addEventListener('click', function () {
+    const text = input.value.trim();
+    if (!text) return;
+    sendCommand(text);
+});
+
+async function sendCommand(text) {
+    lastSent = text;
+    statusEl.textContent = '发送中：' + text;
+    statusEl.classList.remove('err');
+    try {
+        const resp = await fetch('/api/cmd?text=' + encodeURIComponent(text), { cache: 'no-store' });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        statusEl.textContent = '已发送：' + text;
+        input.value = '';
+        lastSent = '';
+    } catch (e) {
+        lastSent = '';   // 发送失败后允许重试同一句话
+        statusEl.textContent = '发送失败：' + e.message;
+        statusEl.classList.add('err');
+    }
+}
+</script>
+</body>
+</html>

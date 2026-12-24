@@ -67,7 +67,7 @@
  *   INIT_RETRY    1000：ACMD41 轮询次数，配合每次 2ms 延时至多等待约 2s。
  */
 #define INIT_HZ             400000U      // 初始化阶段 400kHz，满足 SD 规范上电时钟上限
-#define RUN_HZ              10000000U    // 识别后 10MHz，信号不稳定时可降低
+#define RUN_HZ              4000000U     // 识别后 4MHz，降低杜邦线/长走线下的读块误码
 #define BLK_SIZE            512U         // SD SPI 模式固定 512 字节块，对应 FAT 扇区
 #define CMD_TIMEOUT         2000U        // 等待 R1 响应，单位：轮询字节数
 #define TOKEN_TIMEOUT       20000U       // 等待 0xFE 数据令牌，单位：轮询字节数
@@ -640,38 +640,50 @@ static bk_err_t read_block(uint8_t *buf, uint32_t sector)
     // SDSC 使用字节地址，SDHC/SDXC 使用块地址
     arg = s_sdhc ? sector : (sector * BLK_SIZE);
 
-    if (send_cmd(CMD17, arg, &r1) != 0) {
-        BK_LOGE(TAG, "CMD17 timeout, sector=%u\r\n", (unsigned int)sector);
-        return BK_FAIL;
-    }
-    if (r1 != 0x00) {
-        BK_LOGE(TAG, "CMD17 response error: 0x%02x, sector=%u\r\n",
-                r1, (unsigned int)sector);
+    // 偶发读块失败时重试 3 次，避免一次总线误码导致整首歌或扫描中断
+    for (int attempt = 0; attempt < 3; attempt++) {
+        if (send_cmd(CMD17, arg, &r1) != 0) {
+            BK_LOGW(TAG, "CMD17 timeout, sector=%u, try=%d\r\n",
+                    (unsigned int)sector, attempt + 1);
+            rtos_delay_milliseconds(2);
+            continue;
+        }
+        if (r1 != 0x00) {
+            BK_LOGW(TAG, "CMD17 response error: 0x%02x, sector=%u, try=%d\r\n",
+                    r1, (unsigned int)sector, attempt + 1);
+            cmd_end();
+            rtos_delay_milliseconds(2);
+            continue;
+        }
+
+        // CMD17 返回 0x00 后卡开始取数，等待数据起始令牌 0xFE
+        if (wait_token(0xFE, TOKEN_TIMEOUT) != 0) {
+            BK_LOGW(TAG, "read data token timeout, sector=%u, try=%d\r\n",
+                    (unsigned int)sector, attempt + 1);
+            cmd_end();
+            rtos_delay_milliseconds(2);
+            continue;
+        }
+
+        // 发送 0xFF 产生时钟，同时接收 512 字节数据和 2 字节 CRC
+        memset(s_tx, 0xFF, sizeof(s_tx));
+        ret = spi_xfer(s_tx, s_rx, BLK_SIZE + 2);
+        // 数据接收完成或失败都要拉高 CS 结束本次读块事务
         cmd_end();
-        return BK_FAIL;
+        if (ret != BK_OK) {
+            BK_LOGW(TAG, "SPI read data failed: %d, sector=%u, try=%d\r\n",
+                    ret, (unsigned int)sector, attempt + 1);
+            rtos_delay_milliseconds(2);
+            continue;
+        }
+
+        // 只拷贝有效数据，末尾 2 字节 CRC 不参与上层文件数据
+        memcpy(buf, s_rx, BLK_SIZE);
+        return BK_OK;
     }
 
-    // CMD17 返回 0x00 后卡开始取数，等待数据起始令牌 0xFE
-    if (wait_token(0xFE, TOKEN_TIMEOUT) != 0) {
-        BK_LOGE(TAG, "read data token timeout, sector=%u\r\n", (unsigned int)sector);
-        cmd_end();
-        return BK_FAIL;
-    }
-
-    // 发送 0xFF 产生时钟，同时接收 512 字节数据和 2 字节 CRC
-    memset(s_tx, 0xFF, sizeof(s_tx));
-    ret = spi_xfer(s_tx, s_rx, BLK_SIZE + 2);
-    // 数据接收完成或失败都要拉高 CS 结束本次读块事务
-    cmd_end();
-    if (ret != BK_OK) {
-        BK_LOGE(TAG, "SPI read data failed: %d, sector=%u\r\n",
-                ret, (unsigned int)sector);
-        return ret;
-    }
-
-    // 只拷贝有效数据，末尾 2 字节 CRC 不参与上层文件数据
-    memcpy(buf, s_rx, BLK_SIZE);
-    return BK_OK;
+    BK_LOGE(TAG, "read sector %u failed after retries\r\n", (unsigned int)sector);
+    return BK_FAIL;
 }
 
 /*
@@ -846,11 +858,35 @@ static int write_all(int fd, const char *data, uint32_t len)
  * mount 时会自动执行磁盘初始化并读取 FAT 表。
  * 返回 0 成功，-1 失败（例如未插卡、SPI 识别失败或分区不是 FAT）。
  */
+static beken_mutex_t s_bus_mutex;   // 保护 SD SPI 总线访问，避免并发读写
+
+void sd_bus_lock_init(void)
+{
+    if (!s_bus_mutex)
+        rtos_init_mutex(&s_bus_mutex);
+}
+
+void sd_bus_lock(void)
+{
+    if (!s_bus_mutex)
+        sd_bus_lock_init();
+    if (s_bus_mutex)
+        rtos_lock_mutex(&s_bus_mutex);
+}
+
+void sd_bus_unlock(void)
+{
+    if (s_bus_mutex)
+        rtos_unlock_mutex(&s_bus_mutex);
+}
+
 int sd_mount(void)
 {
     // 描述挂载设备、设备类型和挂载路径，{0} 清零避免未赋值字段随机
     struct bk_fatfs_partition partition = {0};
     int ret;    // mount 返回值，0 表示成功
+
+    sd_bus_lock_init();
 
     // FATFS_DEV_SDCARD 会调用 disk_initialize() -> sd_init()
     partition.part_type = FATFS_DEVICE;                    // 分区类型为块设备

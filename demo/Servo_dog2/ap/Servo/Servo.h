@@ -101,8 +101,8 @@ int servo_read_microseconds(const servo_t *servo);
 bool servo_attached(const servo_t *servo);
 
 /*
- * 停止所有通道的 PWM 输出并拉低引脚，保留通道占用关系。
- * 适合动作完成后释放舵机，避免保持时持续抖动；下一次写角度会自动恢复输出。
+ * 等当前脉冲自然结束后停止所有通道的 PWM 并拉低引脚，保留通道占用关系。
+ * 避免停止瞬间截断脉冲造成舵机跳动；下一次写角度会自动恢复输出。
  */
 bk_err_t servo_stop_all(void);
 

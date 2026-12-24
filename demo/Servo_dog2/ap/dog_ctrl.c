@@ -9,6 +9,7 @@
 #include <string.h>
 #include <components/log.h>
 #include <os/os.h>
+#include "armstar.h"
 
 #include "Servo.h"
 #include "ServoDog_config.h"
@@ -36,6 +37,7 @@ static const char *const s_face_names[] = {
     "Face_mania",
     "Face_very_happy",
     "Face_eyes",
+    "Face_clock",
 };
 
 /* 动作 0~8 对应的默认表情 */
@@ -44,6 +46,72 @@ static const uint8_t s_action_face[] = {0, 1, 5, 1, 2, 2, 2, 2, 4};
 /* 记录最近一次 set_angle 请求，保存 fix 后可立即重新输出以便观察校准效果 */
 static uint8_t s_last_angles[4];
 static bool s_have_last_angles;
+static volatile uint32_t s_last_activity_ms;
+static volatile bool s_action_active;
+
+static void sync_activity_cache(void)
+{
+    if (SCB->CLIDR & SCB_CLIDR_DC_Msk) {
+        uint32_t line = (uint32_t)&s_last_activity_ms & ~0x1FU;
+
+        SCB_CleanInvalidateDCache_by_Addr((uint32_t *)line, 32);
+        line = (uint32_t)&s_action_active & ~0x1FU;
+        SCB_CleanInvalidateDCache_by_Addr((uint32_t *)line, 32);
+    }
+}
+
+static void dog_ctrl_mark_action(void)
+{
+    sync_activity_cache();
+    s_action_active = true;
+    s_last_activity_ms = rtos_get_time();
+    sync_activity_cache();
+}
+
+void dog_ctrl_init(void)
+{
+    s_last_activity_ms = rtos_get_time();
+    sync_activity_cache();
+}
+
+uint32_t dog_ctrl_last_activity_ms(void)
+{
+    sync_activity_cache();
+    return s_last_activity_ms;
+}
+
+void dog_ctrl_action_complete(uint16_t seq, uint16_t mode)
+{
+    action_ctrl_sync();
+    if (Action_Seq != seq || Action_Mode != mode)
+        return;
+
+    sync_activity_cache();
+    s_action_active = false;
+    s_last_activity_ms = rtos_get_time();
+    sync_activity_cache();
+
+    // 命令可能在完成状态写回期间到达，保留新动作的执行标志。
+    action_ctrl_sync();
+    if (Action_Seq != seq || Action_Mode != mode) {
+        sync_activity_cache();
+        s_action_active = true;
+        sync_activity_cache();
+    }
+}
+
+bool dog_ctrl_action_active(void)
+{
+    sync_activity_cache();
+    return s_action_active;
+}
+
+static void dog_ctrl_mark_activity(void)
+{
+    sync_activity_cache();
+    s_last_activity_ms = rtos_get_time();
+    sync_activity_cache();
+}
 
 static void dog_out(char *out, size_t out_size, const char *text)
 {
@@ -59,6 +127,7 @@ bool dog_ctrl_set_action(uint32_t id, char *out, size_t out_size)
     }
 
     Action_Mode = (uint16_t)id;
+    dog_ctrl_mark_action();
     Action_Seq++;
     Face_Mode = s_action_face[id];
     action_ctrl_sync();
@@ -76,12 +145,13 @@ bool dog_ctrl_set_action(uint32_t id, char *out, size_t out_size)
 
 bool dog_ctrl_set_face(uint32_t id, char *out, size_t out_size)
 {
-    if (id > 5) {
-        dog_out(out, out_size, "ERR: face must be 0~5");
+    if (id > 6) {
+        dog_out(out, out_size, "ERR: face must be 0~6");
         return false;
     }
 
     Face_Mode = (uint16_t)id;
+    dog_ctrl_mark_activity();
     Face_Config();
     if (out && out_size > 0)
         snprintf(out, out_size, "OK face=%u (%s)", (unsigned int)id, s_face_names[id]);
@@ -92,6 +162,7 @@ bool dog_ctrl_set_face(uint32_t id, char *out, size_t out_size)
 bool dog_ctrl_stop(char *out, size_t out_size)
 {
     Action_Mode = ACTION_MODE_STOP;   // 主循环退出动作后关闭 PWM
+    dog_ctrl_mark_action();
     Action_Seq++;
     action_ctrl_sync();
     dog_out(out, out_size, "OK action stopped");
@@ -115,7 +186,7 @@ bool dog_ctrl_status(char *out, size_t out_size)
     if (out && out_size > 0) {
         snprintf(out, out_size, "%s, face=%u (%s), fix=%d %d %d %d",
                  action, (unsigned int)Face_Mode,
-                 (Face_Mode <= 5) ? s_face_names[Face_Mode] : "unknown",
+                 (Face_Mode <= 6) ? s_face_names[Face_Mode] : "unknown",
                  fix[0], fix[1], fix[2], fix[3]);
     }
     return true;
@@ -156,6 +227,7 @@ bool dog_ctrl_set_angles(const uint8_t angles[4], char *out, size_t out_size)
 
     // 先停掉当前动作，等动作函数退出后再写角度，避免被主循环覆盖
     Action_Mode = ACTION_MODE_IDLE;
+    dog_ctrl_mark_activity();
     action_ctrl_sync();
     rtos_delay_milliseconds(220);   // 覆盖 SpeedDelay=200ms 的最长一步
     servo_calib_sync();
@@ -167,7 +239,7 @@ bool dog_ctrl_set_angles(const uint8_t angles[4], char *out, size_t out_size)
     memcpy(s_last_angles, angles, sizeof(s_last_angles));
     s_have_last_angles = true;
     // 等舵机到位后关闭 PWM，避免设置角度后一直输出造成抖动
-    servo_hold_then_stop(800);
+    servo_hold_then_stop(1500);
 
     servo_calib_get(fix);
     if (out && out_size > 0) {
@@ -191,6 +263,7 @@ bool dog_ctrl_set_fix(const int16_t fix[4], char *out, size_t out_size)
         dog_out(out, out_size, "ERR: save fix failed, range -90~90");
         return false;
     }
+    dog_ctrl_mark_activity();
 
     // 如果当前停在 set_angle 状态，立即用新偏差重新输出一次，方便网页直接看到修正效果
     action_ctrl_sync();
@@ -203,7 +276,7 @@ bool dog_ctrl_set_fix(const int16_t fix[4], char *out, size_t out_size)
         Servo_Angle3(s_last_angles[2] + fix_3);
         Servo_Angle4(s_last_angles[3] + fix_4);
         // 等舵机到位后关闭 PWM，避免保存偏差后持续输出抖动
-        servo_hold_then_stop(800);
+        servo_hold_then_stop(1500);
     }
 
     if (out && out_size > 0) {
@@ -376,7 +449,7 @@ bool dog_ctrl_exec(const char *cmd, char *out, size_t out_size)
             return dog_ctrl_list(out, out_size);
         if (!next_token(next, tok3, sizeof(tok3), &next) ||
             !parse_u32(tok3, 8, &id)) {
-            dog_out(out, out_size, "ERR: usage dog action <0-8>|face <0-5>");
+            dog_out(out, out_size, "ERR: usage dog action <0-8>|face <0-6>");
             return false;
         }
         if (strcmp(tok2, "action") == 0)
@@ -395,8 +468,8 @@ bool dog_ctrl_exec(const char *cmd, char *out, size_t out_size)
         dog_ctrl_status(out, out_size);
         return true;
     } else if (strcmp(tok1, "face") == 0) {
-        if (!next_token(next, tok2, sizeof(tok2), &next) || !parse_u32(tok2, 5, &id)) {
-            dog_out(out, out_size, "ERR: usage face <0-5>");
+        if (!next_token(next, tok2, sizeof(tok2), &next) || !parse_u32(tok2, 6, &id)) {
+            dog_out(out, out_size, "ERR: usage face <0-6>");
             return false;
         }
         return dog_ctrl_set_face(id, out, out_size);

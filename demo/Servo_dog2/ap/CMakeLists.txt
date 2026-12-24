@@ -4,8 +4,12 @@ set(incs
     OLED
     Show_emotion
     Web
-    ASR
-    Audio_input/ap
+    Web_ASR
+    NTP_Clock
+    Audio_Player
+    SD_Card
+    Spectrum
+    UI
 )
 set(srcs
     ap_main.c
@@ -18,14 +22,17 @@ set(srcs
     OLED/OLED_Data.c
     Show_emotion/emotion_config.c
     Web/Web_control.c
-    ASR/asr_net.c
-    ASR/pinyin_table.c
-    ASR/text_match.c
-    ASR/voice_control.c
-    ASR/vad.c
-    Audio_input/ap/mic.c
-    Audio_input/ap/es8311.c
-    Audio_input/ap/Inmp441.c
+    Web/wifi_prov.c
+    Web_ASR/pinyin_table.c
+    Web_ASR/text_match.c
+    NTP_Clock/ntp_clock.c
+    Audio_Player/es8311.c
+    Audio_Player/audio_player.c
+    SD_Card/sd_card_spi.c
+    OLED/font_cn.c
+    OLED/font_cn_data.c
+    Spectrum/spectrum.c
+    UI/music_ui.c
 )
 
 set(priv_req
@@ -38,7 +45,15 @@ set(priv_req
     bk_netif
     lwip_intf_v2_1
     easy_flash
-    utf8
+    app
+    bk_vfs
+    bk_https
+    psa_mbedtls
+    fatfs
+    media_service
+    audio_pipeline
+    raw_stream
+    i2s_stream
 )
 
 armino_component_register(
