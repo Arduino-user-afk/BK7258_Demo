@@ -270,6 +270,32 @@ static int speaker_task_init(void)
 }
 
 /*
+ * 停止扬声器任务并等待其释放 I2S、解码器和缓存。
+ * 副作用：阻塞等待扬声器任务退出；清理任务信号量和句柄。
+ */
+static void speaker_task_stop(void)
+{
+    if (!s_speaker)
+        return;
+
+    s_started = 0;
+    if (s_speaker_sema)
+        rtos_set_semaphore(&s_speaker_sema);
+    if (s_speaker_exit_sema)
+        rtos_get_semaphore(&s_speaker_exit_sema, BEKEN_WAIT_FOREVER);
+
+    if (s_speaker_sema) {
+        rtos_deinit_semaphore(&s_speaker_sema);
+        s_speaker_sema = NULL;
+    }
+    if (s_speaker_exit_sema) {
+        rtos_deinit_semaphore(&s_speaker_exit_sema);
+        s_speaker_exit_sema = NULL;
+    }
+    s_speaker = NULL;
+}
+
+/*
  * 扬声器任务：等待编码帧 -> SBC 解码 -> 写入 MAX98357 I2S。
  * arg：未使用。
  * 副作用：
@@ -334,17 +360,15 @@ static void s_speaker_task(void *arg)
     }
 
 end:
+    // 任务自行退出时也要清掉 started，避免主任务继续向已释放的缓存写入编码帧
+    s_started = 0;
     // 停止并释放 I2S、解码器和缓存，保证 STOP 后重新 START 可以干净重建
     max98357_close();
     bk_sbc_decoder_deinit();
-    if (s_speaker_sema) {
-        rtos_deinit_semaphore(&s_speaker_sema);
-        s_speaker_sema = NULL;
-    }
     a2dp_cache_free();
 
     LOGI("speaker exit\n");
-    // 通知 STOP 处理函数：本任务资源已全部释放，可以安全重建
+    // 通知停止流程：本任务资源已全部释放，可以安全重建
     if (s_speaker_exit_sema)
         rtos_set_semaphore(&s_speaker_exit_sema);
 
@@ -482,9 +506,16 @@ static void s_a2dp_main(void *arg)
         switch (msg.type) {
         case MSG_START: {
             bk_a2dp_mcc_t *codec = (bk_a2dp_mcc_t *)msg.data;   // 协商好的 codec 参数
+            bk_err_t ret;
+
+            if (!codec)
+                break;
 
             LOGI("codec start: type=%u\n", (unsigned int)codec->type);
             if (codec->type == CODEC_AUDIO_SBC) {
+                // 重复收到 START 时先停掉旧任务，避免主任务释放缓存时解码任务仍在访问
+                speaker_task_stop();
+
                 s_codec = *codec;
                 s_frame_len = sbc_frame_length(codec);
                 LOGI("sbc: rate=%uHz ch=%u mode=%u sub=%u block=%u bitpool=%u frame_len=%u\n",
@@ -496,8 +527,6 @@ static void s_a2dp_main(void *arg)
                      (unsigned int)s_codec.cie.sbc_codec.bit_pool,
                      (unsigned int)s_frame_len);
 
-                bk_sbc_decoder_init(&s_sbc);
-
                 // 复用旧缓存前先释放，避免切歌/重连时内存泄漏
                 if (s_cache)
                     a2dp_cache_free();
@@ -506,14 +535,33 @@ static void s_a2dp_main(void *arg)
                 s_cache = (uint8_t *)os_malloc((s_frame_len + 2) * A2DP_SBC_MAX_FRAME_NUMS);
                 if (!s_cache) {
                     LOGE("malloc sbc cache failed\n");
+                    os_free(msg.data);
                     break;
                 }
+
+                ret = bk_sbc_decoder_init(&s_sbc);
+                if (ret != BK_OK) {
+                    LOGE("sbc decoder init failed, ret=%d\n", ret);
+                    a2dp_cache_free();
+                    os_free(msg.data);
+                    break;
+                }
+
                 ring_buffer_node_init(&s_nodes, s_cache,
                                       s_frame_len + 2, A2DP_SBC_MAX_FRAME_NUMS);
 
                 s_started = 1;
                 s_drop_logged = 0;
-                speaker_task_init();
+
+                ret = speaker_task_init();
+                if (ret != kNoErr) {
+                    LOGE("speaker task init failed, ret=%d\n", ret);
+                    s_started = 0;
+                    bk_sbc_decoder_deinit();
+                    a2dp_cache_free();
+                    os_free(msg.data);
+                    break;
+                }
             } else {
                 LOGE("unsupported a2dp codec %u, only SBC supported\n",
                      (unsigned int)codec->type);
@@ -560,19 +608,7 @@ static void s_a2dp_main(void *arg)
 
         case MSG_STOP: {
             LOGI("audio stop\n");
-            if (s_speaker) {
-                s_started = 0;
-                if (s_speaker_sema)
-                    rtos_set_semaphore(&s_speaker_sema);
-                // 等待扬声器任务完成 I2S/解码器/缓存清理；线程已提前退出则信号量已置位
-                if (s_speaker_exit_sema)
-                    rtos_get_semaphore(&s_speaker_exit_sema, BEKEN_WAIT_FOREVER);
-                if (s_speaker_exit_sema) {
-                    rtos_deinit_semaphore(&s_speaker_exit_sema);
-                    s_speaker_exit_sema = NULL;
-                }
-                s_speaker = NULL;
-            }
+            speaker_task_stop();
         }
         break;
 
