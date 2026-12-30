@@ -2,14 +2,21 @@
 
 [English](README_EN.md) | 中文（默认）
 
-基于 **Beken Armino AVDK SMP** SDK 的 BK7258 示例工程集合，适配立创实战派 BK7258 开发板（AP + CP 双核）。
+基于 **Beken Armino AVDK SMP** SDK 的 BK7258 示例工程集合，适配**立创实战派 BK7258 模组**（AP + CP 双核）。
 所有工程均为 GCC + CMake/Make 构建，编译产物可直接烧录。
+
+### 硬件平台与引脚
+
+- BK7258 引脚图：[点击查看 BK7258 引脚图](https://wiki.lckfb.com/storage/html/bk7258-pinout/index.html)
+- 本教程适配的开发板实物图：
+
+![立创实战派 BK7258 开发板](docs/images/bk7258_board.jpg)
 
 ---
 
 ## 1. 分支说明
 
-仓库目前只维护 `main` 一个分支，包含**完整 SDK 环境 + 全部 demo 示例工程**；示例工程统一位于 `demo/` 目录，克隆后即可直接编译。原 `full-sdk` 分支已合并到 `main` 并删除。
+当前仓库只维护 `main` 分支，包含**完整 SDK 环境 + 全部 demo 示例工程**；示例工程统一位于 `demo/` 目录，克隆后即可直接编译。
 
 ## 2. 示例工程
 

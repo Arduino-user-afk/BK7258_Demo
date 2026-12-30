@@ -2,14 +2,21 @@
 
 [中文](README.md) | English
 
-A collection of BK7258 example projects built on the **Beken Armino AVDK SMP** SDK, targeting the LCKFB (立创实战派) BK7258 development board with AP + CP dual cores.
+A collection of BK7258 example projects built on the **Beken Armino AVDK SMP** SDK, targeting the **LCKFB (立创实战派) BK7258 module** with AP + CP dual cores.
 All projects are built with GCC + CMake/Make, and the generated images can be flashed directly.
+
+### Hardware Platform and Pinout
+
+- BK7258 pinout: [View BK7258 pinout](https://wiki.lckfb.com/storage/html/bk7258-pinout/index.html)
+- Development board used in this tutorial:
+
+![LCKFB BK7258 development board](docs/images/bk7258_board.jpg)
 
 ---
 
-## 1. Branches
+## 1. Branch
 
-This repository now maintains only the `main` branch, which contains the **complete SDK environment plus all demo projects** under `demo/` and can be built right after cloning. The former `full-sdk` branch has been merged into `main` and removed.
+This repository maintains only the `main` branch, containing the **complete SDK environment plus all demo projects** under `demo/`, ready to build after cloning.
 
 ## 2. Demo projects
 
