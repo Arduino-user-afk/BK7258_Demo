@@ -114,12 +114,13 @@ int32_t ring_buffer_node_write(RingBufferNodeContext *rbn, uint8_t *data, uint16
 {
     uint8_t *node = rbn->address + rbn->node_len * rbn->wp;
 
-    if (len > rbn->node_len - sizeof(len))
-    {
-        LOGE("%s write len %u > %u !!!\n", __func__,
-             (unsigned int)len, (unsigned int)(rbn->node_len - sizeof(len)));
-        len = rbn->node_len - sizeof(len);   // 截断到节点数据区容量，避免写坏下一个节点
+    if (rbn->node_len < len + sizeof(len)) {
+        LOGE("%s write len %d > %d !!!\n", __func__, len, rbn->node_len);
     }
+
+    // 节点前 2 字节存长度头，剩余容量才是数据区，超长时截断避免越界
+    if (len > rbn->node_len - sizeof(len))
+        len = rbn->node_len - sizeof(len);
 
     os_memcpy(node, &len, sizeof(len));
     os_memcpy(node + sizeof(len), data, len);

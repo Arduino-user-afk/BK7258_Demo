@@ -78,7 +78,7 @@ static sbcdecodercontext_t s_sbc;           // SBC 解码器上下文
 static RingBufferNodeContext s_nodes;       // 编码帧节点环形缓存
 static uint8_t *s_cache;                    // 编码帧缓存首地址（堆内存）
 static uint16_t s_frame_len;                // 单帧 SBC 编码长度，单位字节
-static uint8_t s_started;                   // 1=音频流已开始，0=暂停或已停止
+static volatile uint8_t s_started;          // 1=音频流已开始，0=暂停或已停止，跨任务读写需 volatile
 
 static beken_thread_t s_speaker;            // 解码 + MAX98357 输出任务句柄
 static beken_semaphore_t s_speaker_sema;    // 有新编码帧时唤醒扬声器任务
@@ -234,6 +234,30 @@ static void a2dp_cache_free(void)
 /* ---------- 扬声器任务：SBC 解码 -> MAX98357 ---------- */
 
 /*
+ * 停止扬声器任务并等待其完全退出。
+ * 副作用：置 s_started=0 唤醒任务，等待退出信号量后释放退出信号量和任务句柄；
+ * 扬声器任务退出时会自行释放 I2S、解码器和编码帧缓存。
+ */
+static void speaker_stop_wait(void)
+{
+    if (!s_speaker)
+        return;
+
+    s_started = 0;
+    if (s_speaker_sema)
+        rtos_set_semaphore(&s_speaker_sema);
+
+    if (s_speaker_exit_sema)
+        rtos_get_semaphore(&s_speaker_exit_sema, BEKEN_WAIT_FOREVER);
+
+    if (s_speaker_exit_sema) {
+        rtos_deinit_semaphore(&s_speaker_exit_sema);
+        s_speaker_exit_sema = NULL;
+    }
+    s_speaker = NULL;
+}
+
+/*
  * 创建扬声器解码/输出任务。
  * 返回值：kNoErr 成功，kInProgressErr 任务已存在，其他为创建失败错误码。
  * 副作用：创建 s_speaker 线程和退出同步信号量，调用前需已分配好 s_nodes/s_speaker_sema。
@@ -267,32 +291,6 @@ static int speaker_task_init(void)
     }
 
     return kNoErr;
-}
-
-/*
- * 停止扬声器任务并等待其释放 I2S、解码器和缓存。
- * 副作用：阻塞等待扬声器任务退出；清理任务信号量和句柄。
- */
-static void speaker_task_stop(void)
-{
-    if (!s_speaker)
-        return;
-
-    s_started = 0;
-    if (s_speaker_sema)
-        rtos_set_semaphore(&s_speaker_sema);
-    if (s_speaker_exit_sema)
-        rtos_get_semaphore(&s_speaker_exit_sema, BEKEN_WAIT_FOREVER);
-
-    if (s_speaker_sema) {
-        rtos_deinit_semaphore(&s_speaker_sema);
-        s_speaker_sema = NULL;
-    }
-    if (s_speaker_exit_sema) {
-        rtos_deinit_semaphore(&s_speaker_exit_sema);
-        s_speaker_exit_sema = NULL;
-    }
-    s_speaker = NULL;
 }
 
 /*
@@ -360,15 +358,17 @@ static void s_speaker_task(void *arg)
     }
 
 end:
-    // 任务自行退出时也要清掉 started，避免主任务继续向已释放的缓存写入编码帧
-    s_started = 0;
     // 停止并释放 I2S、解码器和缓存，保证 STOP 后重新 START 可以干净重建
     max98357_close();
     bk_sbc_decoder_deinit();
+    if (s_speaker_sema) {
+        rtos_deinit_semaphore(&s_speaker_sema);
+        s_speaker_sema = NULL;
+    }
     a2dp_cache_free();
 
     LOGI("speaker exit\n");
-    // 通知停止流程：本任务资源已全部释放，可以安全重建
+    // 通知 STOP 处理函数：本任务资源已全部释放，可以安全重建
     if (s_speaker_exit_sema)
         rtos_set_semaphore(&s_speaker_exit_sema);
 
@@ -506,65 +506,50 @@ static void s_a2dp_main(void *arg)
         switch (msg.type) {
         case MSG_START: {
             bk_a2dp_mcc_t *codec = (bk_a2dp_mcc_t *)msg.data;   // 协商好的 codec 参数
-            bk_err_t ret;
-
-            if (!codec)
-                break;
 
             LOGI("codec start: type=%u\n", (unsigned int)codec->type);
-            if (codec->type == CODEC_AUDIO_SBC) {
-                // 重复收到 START 时先停掉旧任务，避免主任务释放缓存时解码任务仍在访问
-                speaker_task_stop();
-
-                s_codec = *codec;
-                s_frame_len = sbc_frame_length(codec);
-                LOGI("sbc: rate=%uHz ch=%u mode=%u sub=%u block=%u bitpool=%u frame_len=%u\n",
-                     (unsigned int)s_codec.cie.sbc_codec.sample_rate,
-                     (unsigned int)s_codec.cie.sbc_codec.channels,
-                     (unsigned int)s_codec.cie.sbc_codec.channel_mode,
-                     (unsigned int)s_codec.cie.sbc_codec.subbands,
-                     (unsigned int)s_codec.cie.sbc_codec.block_len,
-                     (unsigned int)s_codec.cie.sbc_codec.bit_pool,
-                     (unsigned int)s_frame_len);
-
-                // 复用旧缓存前先释放，避免切歌/重连时内存泄漏
-                if (s_cache)
-                    a2dp_cache_free();
-
-                // 每个节点 = 2 字节长度头 + 1 帧 SBC 编码数据
-                s_cache = (uint8_t *)os_malloc((s_frame_len + 2) * A2DP_SBC_MAX_FRAME_NUMS);
-                if (!s_cache) {
-                    LOGE("malloc sbc cache failed\n");
-                    os_free(msg.data);
-                    break;
-                }
-
-                ret = bk_sbc_decoder_init(&s_sbc);
-                if (ret != BK_OK) {
-                    LOGE("sbc decoder init failed, ret=%d\n", ret);
-                    a2dp_cache_free();
-                    os_free(msg.data);
-                    break;
-                }
-
-                ring_buffer_node_init(&s_nodes, s_cache,
-                                      s_frame_len + 2, A2DP_SBC_MAX_FRAME_NUMS);
-
-                s_started = 1;
-                s_drop_logged = 0;
-
-                ret = speaker_task_init();
-                if (ret != kNoErr) {
-                    LOGE("speaker task init failed, ret=%d\n", ret);
-                    s_started = 0;
-                    bk_sbc_decoder_deinit();
-                    a2dp_cache_free();
-                    os_free(msg.data);
-                    break;
-                }
-            } else {
+            if (codec->type != CODEC_AUDIO_SBC) {
                 LOGE("unsupported a2dp codec %u, only SBC supported\n",
                      (unsigned int)codec->type);
+                os_free(msg.data);
+                break;
+            }
+
+            // 切歌/切换播放软件时可能在没有 STOP 的情况下再次收到 START，
+            // 必须先等旧扬声器任务退出，避免并发释放它正在使用的缓存
+            speaker_stop_wait();
+            if (s_cache)
+                a2dp_cache_free();
+
+            s_codec = *codec;
+            s_frame_len = sbc_frame_length(codec);
+            LOGI("sbc: rate=%uHz ch=%u mode=%u sub=%u block=%u bitpool=%u frame_len=%u\n",
+                 (unsigned int)s_codec.cie.sbc_codec.sample_rate,
+                 (unsigned int)s_codec.cie.sbc_codec.channels,
+                 (unsigned int)s_codec.cie.sbc_codec.channel_mode,
+                 (unsigned int)s_codec.cie.sbc_codec.subbands,
+                 (unsigned int)s_codec.cie.sbc_codec.block_len,
+                 (unsigned int)s_codec.cie.sbc_codec.bit_pool,
+                 (unsigned int)s_frame_len);
+
+            bk_sbc_decoder_init(&s_sbc);
+
+            // 每个节点 = 2 字节长度头 + 1 帧 SBC 编码数据
+            s_cache = (uint8_t *)os_malloc((s_frame_len + 2) * A2DP_SBC_MAX_FRAME_NUMS);
+            if (!s_cache) {
+                LOGE("malloc sbc cache failed\n");
+                os_free(msg.data);
+                break;
+            }
+            ring_buffer_node_init(&s_nodes, s_cache,
+                                  s_frame_len + 2, A2DP_SBC_MAX_FRAME_NUMS);
+
+            s_started = 1;
+            s_drop_logged = 0;
+            if (speaker_task_init() != kNoErr) {
+                LOGE("speaker task init failed\n");
+                s_started = 0;
+                a2dp_cache_free();
             }
             os_free(msg.data);
         }
@@ -608,7 +593,13 @@ static void s_a2dp_main(void *arg)
 
         case MSG_STOP: {
             LOGI("audio stop\n");
-            speaker_task_stop();
+            if (s_speaker) {
+                // 等待扬声器任务完成 I2S/解码器/缓存清理；线程已提前退出则信号量已置位
+                speaker_stop_wait();
+            } else if (s_cache) {
+                // 任务创建失败时没有扬声器任务负责释放缓存，这里兜底释放
+                a2dp_cache_free();
+            }
         }
         break;
 
@@ -733,6 +724,22 @@ static void gap_event_cb(bk_gap_bt_cb_event_t event, bk_bt_gap_cb_param_t *param
 }
 
 /*
+ * 判断 AVRCP CT 是否处于可发送命令的连接状态。
+ * 返回值：1 可发送，0 已断开或地址无效。
+ */
+static uint8_t avrcp_ct_ready(void)
+{
+    if (!s_a2dp_state || !s_avrcp_state)
+        return 0;
+
+    for (int i = 0; i < 6; i++) {
+        if (s_remote_bda[i])
+            return 1;
+    }
+    return 0;
+}
+
+/*
  * AVRCP Controller 回调（本机作为控制端连接手机）。
  * event/param：AVRCP CT 事件及参数。
  * 职责：连接后查询并注册播放状态/曲目变化通知；实际播放控制由手机发起。
@@ -757,6 +764,9 @@ static void avrcp_ct_cb(bk_avrcp_ct_cb_event_t event, bk_avrcp_ct_cb_param_t *pa
     break;
 
     case BK_AVRCP_CT_GET_RN_CAPABILITIES_RSP_EVT:
+        // 已断开时不再发通知注册命令，避免 ACL 已断后继续写 L2CAP
+        if (!avrcp_ct_ready())
+            break;
         // 手机支持播放状态/曲目变化通知时注册，便于后续状态同步
         if (param->get_rn_caps_rsp.evt_set.bits & (0x01 << BK_AVRCP_RN_PLAY_STATUS_CHANGE))
             bk_bt_avrcp_ct_send_register_notification_cmd(s_remote_bda,
@@ -778,6 +788,9 @@ static void avrcp_ct_cb(bk_avrcp_ct_cb_event_t event, bk_avrcp_ct_cb_param_t *pa
         break;
 
     case BK_AVRCP_CT_CHANGE_NOTIFY_EVT:
+        // 已断开时不重新注册，避免切换 App 断开瞬间触发 L2CAP 写失败日志
+        if (!avrcp_ct_ready())
+            break;
         // 通知完成后需要重新注册，否则只能收到一次事件
         if (param->change_ntf.event_id == BK_AVRCP_RN_PLAY_STATUS_CHANGE)
             bk_bt_avrcp_ct_send_register_notification_cmd(s_remote_bda,

@@ -5,6 +5,7 @@
 #include <os/os.h>
 
 #include "bluetooth_player.h"
+#include "reset_reason.h"
 
 #define TAG "bt_player"
 
@@ -17,9 +18,8 @@ int main(void)
 {
     bk_init();
 
-    // 记录上次复位原因，便于定位看门狗复位、异常复位或掉电复位
-    BK_LOGI(TAG, "reset reason: 0x%x\n", (unsigned int)bk_misc_get_reset_reason());
-    BK_LOGI(TAG, "BK7258 bluetooth speaker start\n");
+    BK_LOGI(TAG, "BK7258 bluetooth speaker start, reset reason=0x%x\n",
+            (unsigned int)reset_reason_init());
 
     if (bluetooth_player_init() != 0)
         BK_LOGE(TAG, "bluetooth player init failed\n");

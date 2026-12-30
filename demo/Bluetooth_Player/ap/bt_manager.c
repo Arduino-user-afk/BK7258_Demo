@@ -253,7 +253,13 @@ void gap_event_cb(bk_gap_bt_cb_event_t event, bk_bt_gap_cb_param_t *param)
                 break;
             }
 
-            if ((BK_BT_STATUS_REMOTE_USER_TERM_CON == param->acl_disconn_cmpl_stat.reason || BK_BT_STATUS_CON_TERM_BY_LOCAL_HOST == param->acl_disconn_cmpl_stat.reason)
+            if (BK_BT_STATUS_CON_TERM_BY_LOCAL_HOST == param->acl_disconn_cmpl_stat.reason
+                && BT_STATE_PROFILE_CONNECTED == btm_env.connect_state) {
+                // 未由用户主动进入配对却被本机协议栈断开（切换音乐 App、A2DP 重配常见），
+                // 保留配对信息并立即重连，避免进入配对模式后忘记设备
+                LOGI("local host disconnect while connected, reconnect immediately\n");
+                bt_manager_start_reconnect(addr, 1);
+            } else if ((BK_BT_STATUS_REMOTE_USER_TERM_CON == param->acl_disconn_cmpl_stat.reason || BK_BT_STATUS_CON_TERM_BY_LOCAL_HOST == param->acl_disconn_cmpl_stat.reason)
                 && (BT_STATE_PROFILE_CONNECTED == btm_env.connect_state || BT_STATE_KEY_MISSING == btm_env.connect_state))
             {
                 os_memset(btm_env.peer_addr, 0, 6);
