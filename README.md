@@ -9,12 +9,7 @@
 
 ## 1. 分支说明
 
-| 分支 | 内容 |
-| --- | --- |
-| `main` | 仅 demo 示例工程，仓库根目录直接是各工程目录 |
-| `full-sdk` | **完整 SDK 环境 + demo 工程**，`demo/` 位于子目录，拉下来即可编译 |
-
-两个分支独立提交历史，互不影响。
+仓库目前只维护 `main` 一个分支，包含**完整 SDK 环境 + 全部 demo 示例工程**；示例工程统一位于 `demo/` 目录，克隆后即可直接编译。原 `full-sdk` 分支已合并到 `main` 并删除。
 
 ## 2. 示例工程
 
@@ -33,6 +28,17 @@
 | `Ws2812_flash` | 12 颗 WS2812 灯带驱动，串口命令控制灯效 | P18 / PWM0 |
 | `I2C_0.96_OLED` | 0.96 寸 I2C OLED 显示（移植 STM32 显示库） | I2C1: SCL=P0, SDA=P1 |
 | `U8g2_menu` | U8g2 驱动 128×64 SSD1306，多级菜单 + 按键操作 | I2C1，GPIO17/16 |
+| `TFT_LCD_Test` | 240×240 ST7789 SPI 彩屏测试：上电刷红绿蓝并显示六色彩条 | 软件 SPI：SCL=P0，SDA=P1，CS=P20，RST=P40，DC=P41，BLK=P19 |
+| `Servo_dog` / `Servo_dog2` | 四路舵机机器狗：动作/表情、WiFi 配网与网页控制、语音指令、SD 卡音乐和语音播报 | 舵机 P22~P25、I2C1 OLED P42/P43、音频 P6/P7/P8/P9/P28 |
+| `Bluetooth_Player` | 蓝牙 A2DP 音箱，MAX98357 输出、AVRCP 音量与播放控制 | I2S: P6/P7/P9；模块控制 |
+| `Bluetooth_Player2` | 蓝牙 A2DP 音箱，ES8311 + NS4150B 输出 | I2S0 与 I2C1 |
+| `ES8311+NS4150B` | ES8311 编解码器 + NS4150B 功放音频环回测试 | I2S0 P6/P7/P8/P9/P28，I2C1 P42/P43 |
+| `INMP441_Speaker` | INMP441 麦克风采集与 MAX98357 播放示例 | I2S 麦克风与功放引脚 |
+| `Local_ASR` | 本地语音唤醒词识别（CMSIS DSP/NN 加速） | 麦克风/I2S |
+| `Online_ASR` | 在线语音识别示例 | 麦克风/I2S |
+| `Web_Audio_Input` | 网页端语音文字输入与控制示例 | 音频输入 + WiFi |
+| `Web_Music_Player` | 网页控制 SD 卡音乐播放器，OLED 频谱显示 | SD 卡 SPI + ES8311/NS4150B |
+| `Voice_Recording1` | 语音录音测试示例 | 麦克风/I2S |
 
 每个工程的实现细节、串口命令和注意事项见 `demo/<工程名>/说明.md`。
 
@@ -126,7 +132,7 @@ git config --global user.email "you@example.com"
 ```bash
 mkdir -p ~/shizhanpai_bk7258
 cd ~/shizhanpai_bk7258
-git clone -b full-sdk https://github.com/Arduino-user-afk/BK7258_Demo.git bk_avdk_smp
+git clone https://github.com/Arduino-user-afk/BK7258_Demo.git bk_avdk_smp
 ```
 
 进入 SDK 根目录运行官方环境安装脚本（自动安装 arm-none-eabi-gcc、工具链依赖等）：
@@ -384,6 +390,7 @@ demo/<工程名>/build/bk7258/<工程名>/package/
 | 改了 `config` 不生效 | 构建缓存 | `make clean` 后重编 |
 | 烧录成功但无日志 | 串口选错/波特率不对/占用 | 选 CP UART0，115200，关闭占用串口的程序 |
 | 仓库体积过大 | `build/` 未清理 | `make clean`；`build/` 不纳入版本管理 |
+| `Unknown CMake command "idf_component_register"` | 根目录 `components/` 中存在 ESP-IDF 组件（如 `TFT_eSPI`），且工程 CMake 加入了 `EXTRA_COMPONENTS_DIRS` | 不使用该组件时移除 `EXTRA_COMPONENTS_DIRS`，或把不兼容的 ESP-IDF 组件移出 `components/` |
 
 ## 9. 说明
 

@@ -9,12 +9,7 @@ All projects are built with GCC + CMake/Make, and the generated images can be fl
 
 ## 1. Branches
 
-| Branch | Content |
-| --- | --- |
-| `main` | Demo projects only — each project sits at the repository root |
-| `full-sdk` | **Complete SDK environment + demo projects**, with projects under `demo/` and ready to build |
-
-The two branches have independent histories and do not affect each other.
+This repository now maintains only the `main` branch, which contains the **complete SDK environment plus all demo projects** under `demo/` and can be built right after cloning. The former `full-sdk` branch has been merged into `main` and removed.
 
 ## 2. Demo projects
 
@@ -33,6 +28,17 @@ The two branches have independent histories and do not affect each other.
 | `Ws2812_flash` | 12-LED WS2812 strip driver with CLI-controlled effects | P18 / PWM0 |
 | `I2C_0.96_OLED` | 0.96" I2C OLED display (STM32 display library port) | I2C1: SCL=P0, SDA=P1 |
 | `U8g2_menu` | U8g2 driven 128×64 SSD1306 with a multi-level menu and buttons | I2C1, GPIO17/16 |
+| `TFT_LCD_Test` | 240×240 ST7789 SPI LCD test: RGB fills on boot then six color bars | Soft SPI: SCL=P0, SDA=P1, CS=P20, RST=P40, DC=P41, BLK=P19 |
+| `Servo_dog` / `Servo_dog2` | Four-servo robot dog: actions/faces, Wi-Fi provisioning and web control, voice commands, SD-card music and voice prompts | Servos P22~P25, I2C1 OLED P42/P43, audio P6/P7/P8/P9/P28 |
+| `Bluetooth_Player` | Bluetooth A2DP speaker with MAX98357 output, AVRCP volume and playback control | I2S: P6/P7/P9 |
+| `Bluetooth_Player2` | Bluetooth A2DP speaker with ES8311 + NS4150B output | I2S0 and I2C1 |
+| `ES8311+NS4150B` | ES8311 codec + NS4150B amplifier audio loopback test | I2S0 P6/P7/P8/P9/P28, I2C1 P42/P43 |
+| `INMP441_Speaker` | INMP441 microphone capture with MAX98357 playback | I2S microphone and amplifier pins |
+| `Local_ASR` | Local wake-word recognition (CMSIS DSP/NN acceleration) | Microphone / I2S |
+| `Online_ASR` | Online speech recognition example | Microphone / I2S |
+| `Web_Audio_Input` | Web speech/text input and control example | Audio input + Wi-Fi |
+| `Web_Music_Player` | Web-controlled SD-card music player with OLED spectrum display | SD SPI + ES8311/NS4150B |
+| `Voice_Recording1` | Voice recording test example | Microphone / I2S |
 
 Implementation details, CLI commands and caveats for each project are in `demo/<project>/说明.md`.
 
@@ -126,7 +132,7 @@ Keep the source tree in the WSL home directory instead of `/mnt/c` for better pe
 ```bash
 mkdir -p ~/shizhanpai_bk7258
 cd ~/shizhanpai_bk7258
-git clone -b full-sdk https://github.com/Arduino-user-afk/BK7258_Demo.git bk_avdk_smp
+git clone https://github.com/Arduino-user-afk/BK7258_Demo.git bk_avdk_smp
 ```
 
 Run the official environment setup script from the SDK root (installs arm-none-eabi-gcc and tool dependencies):
@@ -384,6 +390,7 @@ A boot banner such as `READY: ...` confirms the firmware is running.
 | Changes to `config` have no effect | Stale build cache | `make clean` then rebuild |
 | Flashed but no log | Wrong port, baud rate, or port busy | Use CP UART0 at 115200 and close other serial tools |
 | Repository grows too large | `build/` not cleaned | `make clean`; `build/` is not tracked |
+| `Unknown CMake command "idf_component_register"` | An ESP-IDF component (e.g. `TFT_eSPI`) exists under root `components/` and the project CMake adds `EXTRA_COMPONENTS_DIRS` | Remove `EXTRA_COMPONENTS_DIRS` if that component is unused, or move incompatible ESP-IDF components out of `components/` |
 
 ## 9. Notes
 
