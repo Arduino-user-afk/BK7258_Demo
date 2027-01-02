@@ -36,6 +36,10 @@
 | `I2C_0.96_OLED` | 0.96 寸 I2C OLED 显示（移植 STM32 显示库） | I2C1: SCL=P0, SDA=P1 |
 | `U8g2_menu` | U8g2 驱动 128×64 SSD1306，多级菜单 + 按键操作 | I2C1，GPIO17/16 |
 | `TFT_LCD_Test` | 240×240 ST7789 SPI 彩屏测试：上电刷红绿蓝并显示六色彩条 | 软件 SPI：SCL=P0，SDA=P1，CS=P20，RST=P40，DC=P41，BLK=P19 |
+| `TFT_LCD_GIF` | 240×240 ST7789 彩屏 GIF 动画播放：静态图 → wait 提示 → 120×160 RLE GIF 循环 | 软件 SPI：SCL=P0，SDA=P1，CS=P20，RST=P40，DC=P41，BLK=P19 |
+| `TFT_LCD_Video` | 240×240 ST7789 彩屏串口视频播放（FFmpeg 转 RGB565 流，921600bps 带 ACK 流控） | 软件 SPI 同上；视频串口 UART0：RX=P10，TX=P11（CP 控制台改 UART2 P30/P31） |
+| `Local_TTS` | 离线 TTS 语音合成，MAX98357 播放，模型内嵌 AP Flash，串口输入中文合成 | I2S：BCLK=P6，LRC=P7，DIN=P9；串口 UART0：RX=P10，TX=P11 |
+| `Lvgl_clock` | LVGL 8.3 海岸时钟 UI（ShoreUI 移植），240×240 方屏，支持 NTP/WiFi 实时时钟与串口切换场景/全景/自定义时钟 | 软件 SPI：SCL=P0，SDA=P1，CS=P20，RST=P40，DC=P41，BLK=P19 |
 | `Servo_dog` / `Servo_dog2` | 四路舵机机器狗：动作/表情、WiFi 配网与网页控制、语音指令、SD 卡音乐和语音播报 | 舵机 P22~P25、I2C1 OLED P42/P43、音频 P6/P7/P8/P9/P28 |
 | `Bluetooth_Player` | 蓝牙 A2DP 音箱，MAX98357 输出、AVRCP 音量与播放控制 | I2S: P6/P7/P9；模块控制 |
 | `Bluetooth_Player2` | 蓝牙 A2DP 音箱，ES8311 + NS4150B 输出 | I2S0 与 I2C1 |

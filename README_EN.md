@@ -36,6 +36,10 @@ This repository maintains only the `main` branch, containing the **complete SDK 
 | `I2C_0.96_OLED` | 0.96" I2C OLED display (STM32 display library port) | I2C1: SCL=P0, SDA=P1 |
 | `U8g2_menu` | U8g2 driven 128×64 SSD1306 with a multi-level menu and buttons | I2C1, GPIO17/16 |
 | `TFT_LCD_Test` | 240×240 ST7789 SPI LCD test: RGB fills on boot then six color bars | Soft SPI: SCL=P0, SDA=P1, CS=P20, RST=P40, DC=P41, BLK=P19 |
+| `TFT_LCD_GIF` | 240×240 ST7789 LCD GIF player: static image → wait text → 120×160 RLE GIF loop | Soft SPI: SCL=P0, SDA=P1, CS=P20, RST=P40, DC=P41, BLK=P19 |
+| `TFT_LCD_Video` | 240×240 ST7789 LCD serial video player (FFmpeg RGB565 stream, 921600 bps with ACK flow control) | Soft SPI as above; video UART0: RX=P10, TX=P11 (CP console moved to UART2 P30/P31) |
+| `Local_TTS` | Offline TTS with MAX98357 playback, model embedded in AP flash, Chinese text input over serial | I2S: BCLK=P6, LRC=P7, DIN=P9; UART0: RX=P10, TX=P11 |
+| `Lvgl_clock` | LVGL 8.3 coastal clock UI (ShoreUI port) on 240×240 square LCD, NTP/WiFi real-time clock, serial commands for scene/panorama/manual clock | Soft SPI: SCL=P0, SDA=P1, CS=P20, RST=P40, DC=P41, BLK=P19 |
 | `Servo_dog` / `Servo_dog2` | Four-servo robot dog: actions/faces, Wi-Fi provisioning and web control, voice commands, SD-card music and voice prompts | Servos P22~P25, I2C1 OLED P42/P43, audio P6/P7/P8/P9/P28 |
 | `Bluetooth_Player` | Bluetooth A2DP speaker with MAX98357 output, AVRCP volume and playback control | I2S: P6/P7/P9 |
 | `Bluetooth_Player2` | Bluetooth A2DP speaker with ES8311 + NS4150B output | I2S0 and I2C1 |
